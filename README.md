@@ -1,6 +1,3 @@
-[Uploading smart_task_center (1).html…]()
-# zahwan-task-center
-zahwan-task-center
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -218,8 +215,8 @@ zahwan-task-center
             outline-offset: 2px !important;
         }
 
-        * { font-family: 'Cairo', 'Inter', sans-serif; box-sizing: border-box; }
-        html[dir="ltr"] * { font-family: 'Inter', 'Cairo', sans-serif; }
+        *, *::before, *::after { font-family: 'Cairo', 'Inter', sans-serif; box-sizing: border-box; }
+        html[dir="ltr"] *, html[dir="ltr"] *::before, html[dir="ltr"] *::after { font-family: 'Inter', 'Cairo', sans-serif; }
 
         body {
             background-color: var(--bg-main);
@@ -364,6 +361,14 @@ zahwan-task-center
     <div id="app" class="flex-1 flex flex-col"></div>
 
     <script>
+        function refreshIconsSafe() {
+            try {
+                if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                    window.lucide.createIcons();
+                }
+            } catch (e) {}
+        }
+
         /* =====================================================================
            SECTION 1: MULTI-LANGUAGE ENGINE (i18n: ar, en, ur, tl)
            ===================================================================== */
@@ -587,7 +592,7 @@ zahwan-task-center
            SECTION 2: CORE CONSTANTS, SAFE STORAGE & TIMEZONE HELPERS
            ===================================================================== */
         const STORAGE_KEY = 'tm_enterprise_state_v2';
-        const APP_VERSION = '4.0.0-enterprise';
+        const APP_VERSION = '4.0.1-enterprise';
         const DAY_MS = 86400000;
         const HOUR_MS = 3600000;
 
@@ -1177,18 +1182,15 @@ zahwan-task-center
             deletedIds: [],
             offlineQueue: [],
 
-            // Hot Code Editor & Update Manager State
             hotCodeHistory: [],
             pendingUpdateAlert: null,
             codeEditorDraft: '',
             codeAnalysisResult: null,
 
-            // Pomodoro Focus Timer State
             pomodoroTaskId: '',
             pomodoroRemainingSec: 1500,
             pomodoroRunning: false,
 
-            // Filters & Search
             taskSearchQuery: '',
             taskStatusFilter: 'all',
             taskPriorityFilter: 'all',
@@ -1266,9 +1268,7 @@ zahwan-task-center
                     state.liveStreamConnected = true;
                     mqttClient.subscribe([deltaTopic, snapTopic], { qos: 1 });
                     updateHeaderSyncBadgeOnly();
-                    if (state.view === 'admin') {
-                        publishMqttSnapshot();
-                    } else if (state.view === 'user') {
+                    if (state.view === 'user') {
                         broadcastMyPresence(document.visibilityState === 'visible', false);
                     }
                 });
@@ -1713,11 +1713,10 @@ zahwan-task-center
             const gModal = document.getElementById('global-search-modal');
             if (gModal && !gModal.classList.contains('hidden')) return true;
             const active = document.activeElement;
-            if (active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)) return true;
+            if (active && ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(active.tagName) && active.closest('#app')) return true;
             return false;
         }
 
-        // ZERO-FLICKER FINGERPRINT: NO nowBucket here!
         function computeStateFingerprint() {
             const usersFp = state.users.map(u => `${u.id}:${u.updatedAt || 0}:${u.passwordSet ? 1 : 0}`).join('|');
             const tasksFp = state.tasks.map(t =>
@@ -1836,24 +1835,20 @@ zahwan-task-center
             startLiveEventStream();
             broadcastMyPresence();
 
-            // Redundant periodic ntfy poll independent of liveStreamConnected (45s)
             if (relayPollTimer) clearInterval(relayPollTimer);
             relayPollTimer = setInterval(() => {
                 if (document.visibilityState === 'visible') pullFromCloudRelay(true, false);
             }, 45000);
 
-            // MQTT Presence Heartbeat + Targeted DOM Timestamp/Timer Updates
             setInterval(() => {
                 if (state.view === 'user') broadcastMyPresence(document.visibilityState === 'visible', false);
                 if (state.view === 'admin') smartRenderIfChanged(false);
-                // Update relative timestamps without re-rendering #app
                 document.querySelectorAll('[data-live-rel]').forEach(el => {
                     const ts = Number(el.getAttribute('data-live-rel'));
                     if (ts) el.textContent = formatRelativeMinutes(ts);
                 });
             }, 20000);
 
-            // 1-Second Live Work Timer + Pomodoro Countdown (Targeted DOM updates only)
             setInterval(() => {
                 document.querySelectorAll('.live-timer-display[data-task-id]').forEach(el => {
                     const tid = el.getAttribute('data-task-id');
@@ -2014,7 +2009,7 @@ zahwan-task-center
                 </div>
             `;
             el.classList.remove('hidden');
-            if (window.lucide) window.lucide.createIcons();
+            refreshIconsSafe();
             clearTimeout(el._hideTimer);
             el._hideTimer = setTimeout(() => el.classList.add('hidden'), 6500);
         }
@@ -2051,7 +2046,6 @@ zahwan-task-center
             dispatchSystemNotification(title, message);
         }
 
-        // Voice-to-Text Dictation (Web Speech API)
         window.startVoiceDictation = function(targetInputId) {
             const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
             if (!SpeechRec) {
@@ -2136,7 +2130,7 @@ zahwan-task-center
             if (!modal || !titleEl || !bodyEl || !footerEl) return;
             titleEl.textContent = title; bodyEl.innerHTML = bodyHtml; footerEl.innerHTML = footerHtml;
             modal.classList.remove('hidden');
-            if (window.lucide) window.lucide.createIcons();
+            refreshIconsSafe();
         };
         window.closeCustomModal = function() {
             const modal = document.getElementById('custom-modal');
@@ -3380,7 +3374,6 @@ zahwan-task-center
             const snippet = (document.getElementById('smart-snippet-input')?.value || '').trim();
             if (!snippet) { showToast('تنبيه', 'الصق المقطع البرمجي أولاً.', 'warning'); return; }
 
-            // Create automatic backup before applying
             state.hotCodeHistory.unshift({
                 id: generateId('bk'),
                 type: 'snippet',
@@ -3403,7 +3396,6 @@ zahwan-task-center
                 return;
             }
 
-            // Validate JS syntax safely before applying
             const cleanJs = snippet.replace(/<\/?script[^>]*>/gi, '');
             try {
                 new Function(cleanJs);
@@ -3644,7 +3636,7 @@ zahwan-task-center
                 : state.adminTasksViewMode === 'calendar'
                 ? renderCalendarViewHtml(filtered)
                 : `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">${filtered.length === 0 ? `<div class="md:col-span-2 theme-card rounded-3xl border p-12 text-center text-xs opacity-65">لا توجد مهام مطابقة.</div>` : filtered.map(t => renderAdminTaskCardHtml(t)).join('')}</div>`;
-            if (window.lucide) window.lucide.createIcons();
+            refreshIconsSafe();
         };
 
         window.renderPartialUserTasks = function() {
@@ -3665,7 +3657,7 @@ zahwan-task-center
                 return true;
             });
             container.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">${list.length === 0 ? `<div class="md:col-span-2 theme-card rounded-3xl border p-12 text-center text-xs opacity-65">لا توجد مهام مطابقة.</div>` : list.map(t => renderUserTaskCardHtml(t)).join('')}</div>`;
-            if (window.lucide) window.lucide.createIcons();
+            refreshIconsSafe();
         };
 
         /* =====================================================================
@@ -3749,74 +3741,68 @@ zahwan-task-center
                                     class="touch-target btn-press shrink-0 px-3.5 py-2 rounded-2xl text-xs font-extrabold whitespace-nowrap flex items-center gap-2 transition ${state.adminTab === tab.id ? 'theme-accent-btn shadow-md' : 'opacity-80 hover:opacity-100 hover:bg-slate-500/10'}">
                                     <i data-lucide="${tab.icon}" class="w-4 h-4"></i>
                                     <span>${tab.label}</span>
-                                    ${tab.badge !== undefined ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] ${state.adminTab === tab.id ? 'bg-white/25 text-white' : 'bg-slate-500/15'}">${tab.badge}</span>` : ''}
+                                    ${tab.badge !== undefined ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono ${state.adminTab === tab.id ? 'bg-white/20 text-white' : 'bg-slate-500/15'}">${tab.badge}</span>` : ''}
                                 </button>
                             `).join('')}
                         </div>
                     </header>
 
-                    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+                    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-6">
                         ${state.adminTab === 'dashboard' ? renderAdminDashboardTab() : ''}
                         ${state.adminTab === 'tasks' ? renderAdminTasksTab() : ''}
-                        ${state.adminTab === 'evaluations' ? renderAdminWeeklyEvaluationsTab() : ''}
+                        ${state.adminTab === 'evaluations' ? renderAdminEvaluationsTab() : ''}
                         ${state.adminTab === 'reminders' ? renderAdminRemindersTab() : ''}
                         ${state.adminTab === 'proposals' ? renderAdminProposalsTab() : ''}
                         ${state.adminTab === 'reports' ? renderAdminReportsTab() : ''}
                         ${state.adminTab === 'users' ? renderAdminUsersTab() : ''}
                         ${state.adminTab === 'code_editor' ? renderAdminCodeEditorTab() : ''}
-                        ${state.adminTab === 'email' ? renderAdminSecurityAndCloudTab() : ''}
+                        ${state.adminTab === 'email' ? renderAdminEmailAndCloudTab() : ''}
                     </main>
                 </div>
             `;
         }
 
         function renderAdminDashboardTab() {
-            const totalTasks = state.tasks.length;
-            const completedTasks = state.tasks.filter(t => t.status === 'approved_archived' || (t.status === 'closed' && t.closureStatus === 'ready')).length;
-            const completionPct = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
-            const nonOverdueTasks = state.tasks.filter(t => !getTaskSlaInfo(t).isOverdue).length;
-            const slaPct = totalTasks > 0 ? Math.round((nonOverdueTasks / totalTasks) * 100) : 100;
-            const pendingApprovalTasks = state.tasks.filter(t => t.status === 'closed');
-            const liveWorkingTasks = state.tasks.filter(t => t.isWorkingNow && t.status === 'open');
+            const openTasks = state.tasks.filter(t => t.status === 'open');
+            const overdueCount = openTasks.filter(t => getTaskSlaInfo(t).isOverdue).length;
+            const openTickets = state.userReminders.filter(r => r.ticketStatus !== 'resolved').length;
+            const now = Date.now();
 
             return `
                 <div class="space-y-6">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div class="stat-pill-card theme-card rounded-3xl border p-5 flex items-center justify-between">
-                            <div><span class="text-xs font-bold opacity-75">نسبة الإنجاز</span><p class="text-2xl font-black mt-1 text-emerald-500">${completionPct}%</p><span class="text-[11px] opacity-70">${completedTasks}/${totalTasks}</span></div>
-                            <div class="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center"><i data-lucide="check-circle-2" class="w-6 h-6"></i></div>
-                        </div>
-                        <div class="stat-pill-card theme-card rounded-3xl border p-5 flex items-center justify-between">
-                            <div><span class="text-xs font-bold opacity-75">الالتزام بـ SLA</span><p class="text-2xl font-black mt-1 text-indigo-500">${slaPct}%</p><span class="text-[11px] opacity-70">${nonOverdueTasks} ضمن الوقت</span></div>
-                            <div class="w-12 h-12 rounded-2xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center"><i data-lucide="clock" class="w-6 h-6"></i></div>
-                        </div>
-                        <div class="stat-pill-card theme-card rounded-3xl border p-5 flex items-center justify-between">
-                            <div><span class="text-xs font-bold opacity-75">بانتظار اعتمادك</span><p class="text-2xl font-black mt-1 text-amber-500">${pendingApprovalTasks.length}</p></div>
-                            <div class="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center"><i data-lucide="file-check-2" class="w-6 h-6"></i></div>
-                        </div>
-                        <div class="stat-pill-card theme-card rounded-3xl border p-5 flex items-center justify-between">
-                            <div><span class="text-xs font-bold opacity-75">يعملون الآن</span><p class="text-2xl font-black mt-1 text-emerald-500">${liveWorkingTasks.length}</p></div>
-                            <div class="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center"><i data-lucide="activity" class="w-6 h-6"></i></div>
-                        </div>
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                        <div class="stat-pill-card theme-card rounded-3xl border p-4 sm:p-5"><p class="text-xs font-bold opacity-75">المهام الجارية</p><p class="text-2xl sm:text-3xl font-black text-indigo-500 mt-1">${openTasks.length}</p></div>
+                        <div class="stat-pill-card theme-card rounded-3xl border p-4 sm:p-5"><p class="text-xs font-bold opacity-75">متأخرة SLA</p><p class="text-2xl sm:text-3xl font-black text-rose-600 mt-1">${overdueCount}</p></div>
+                        <div class="stat-pill-card theme-card rounded-3xl border p-4 sm:p-5"><p class="text-xs font-bold opacity-75">تذاكر مفتوحة</p><p class="text-2xl sm:text-3xl font-black text-amber-500 mt-1">${openTickets}</p></div>
+                        <div class="stat-pill-card theme-card rounded-3xl border p-4 sm:p-5"><p class="text-xs font-bold opacity-75">مقترحات التطوير</p><p class="text-2xl sm:text-3xl font-black text-emerald-600 mt-1">${state.improvementProposals.length}</p></div>
                     </div>
 
                     <div class="theme-card rounded-3xl border p-5 space-y-4">
                         <div class="flex items-center justify-between flex-wrap gap-2">
-                            <h3 class="font-black text-sm flex items-center gap-2"><i data-lucide="radio" class="w-4 h-4 text-emerald-500"></i><span>حالة تواجد الموظفين الفعلي الآن</span></h3>
-                            <div class="flex items-center gap-2">
-                                <span class="text-[11px] opacity-75">Workspace: <strong class="font-mono text-indigo-500">${escapeHtml(state.workspaceId)}</strong></span>
-                                <button type="button" onclick="openQrPairingModal()" class="px-2.5 py-1 rounded-xl theme-accent-soft text-[11px] font-extrabold">QR Pairing</button>
-                            </div>
+                            <h2 class="font-extrabold text-sm sm:text-base flex items-center gap-2"><i data-lucide="activity" class="w-4 h-4 text-emerald-500"></i> مراقبة نشاط الموظفين</h2>
+                            <button type="button" onclick="openBroadcastModal()" class="touch-target px-3.5 py-2 rounded-2xl theme-accent-btn text-xs font-extrabold">إرسال تعميم جماعي</button>
                         </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                            ${state.users.length === 0 ? `<p class="text-xs opacity-65">لا يوجد موظفون مضافون.</p>` : state.users.map(u => {
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            ${state.users.map(u => {
                                 const pres = state.presenceMap[u.id];
-                                const isOnlineNow = pres && (Date.now() - (pres.lastSeenAt || 0)) <= 65000;
+                                const recent = pres && (now - (pres.lastSeenAt || 0)) <= 65000;
+                                const isOnlineActive = Boolean(recent && pres.isTabActive);
+                                const isBgOpen = Boolean(recent && !pres.isTabActive);
+                                const workingTask = state.tasks.find(t => t.assignedToUserId === u.id && t.isWorkingNow && t.status === 'open');
+                                const badgeCls = isOnlineActive ? 'bg-emerald-500/15 text-emerald-600' : isBgOpen ? 'bg-amber-500/15 text-amber-600' : 'bg-slate-500/15 opacity-75';
+                                const badgeTxt = isOnlineActive ? t('onlineNow') : isBgOpen ? t('bgOpen') : t('offlineNow');
+
                                 return `
-                                    <div class="p-3.5 rounded-2xl bg-slate-500/10 border border-slate-400/20 space-y-1.5">
-                                        <div class="flex items-center justify-between gap-2"><span class="font-extrabold text-xs">${escapeHtml(u.name)}</span><span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-500/15 font-bold">${escapeHtml(u.roleTitle || 'موظف')}</span></div>
-                                        <p class="text-[11px] font-bold">${isOnlineNow ? (pres.isTabActive ? t('onlineNow') : t('bgOpen')) : `${t('offlineNow')} (<span data-live-rel="${pres?.lastSeenAt || 0}">${formatRelativeMinutes(pres?.lastSeenAt)}</span>)`}</p>
-                                        ${pres?.activeTaskTitle ? `<p class="text-[11px] text-emerald-500 font-extrabold truncate">⏱️ ${escapeHtml(pres.activeTaskTitle)}</p>` : ''}
+                                    <div class="p-4 rounded-2xl border ${isOnlineActive ? 'border-emerald-500/50 bg-emerald-500/5' : 'border-slate-400/25 bg-slate-500/5'} space-y-2.5">
+                                        <div class="flex items-start justify-between gap-2">
+                                            <div><p class="font-extrabold text-sm">${escapeHtml(u.name)}</p><p class="text-[11px] opacity-75">${escapeHtml(u.roleTitle || '')} • ${escapeHtml(u.department || '')}</p></div>
+                                            <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold ${badgeCls}">${badgeTxt}</span>
+                                        </div>
+                                        <div class="text-xs">${workingTask ? `<p class="font-extrabold text-emerald-600 truncate">⚡ ${escapeHtml(workingTask.title)}</p>` : `<p class="opacity-65">لا توجد مهمة قيد التنفيذ حالياً</p>`}</div>
+                                        <div class="pt-2 border-t border-slate-400/15 flex items-center justify-between text-[11px] opacity-75">
+                                            <span data-live-rel="${pres?.lastSeenAt || 0}">${formatRelativeMinutes(pres?.lastSeenAt)}</span>
+                                            <span>${escapeHtml(pres?.device || '-')}</span>
+                                        </div>
                                     </div>
                                 `;
                             }).join('')}
@@ -3827,82 +3813,111 @@ zahwan-task-center
         }
 
         function renderAdminTasksTab() {
-            const filteredTasks = getFilteredAdminTasks();
+            const filtered = getFilteredAdminTasks();
+            const openTasksForDep = state.tasks.filter(t => t.status === 'open');
             return `
-                <div class="space-y-6">
-                    <div class="theme-card rounded-3xl border p-5 sm:p-6 space-y-4">
-                        <div class="flex items-center justify-between flex-wrap gap-2">
-                            <h2 class="font-black text-base flex items-center gap-2"><i data-lucide="plus-circle" class="w-5 h-5 text-indigo-500"></i><span>إنشاء مهمة جديدة (الأولوية وSLA للمدير فقط)</span></h2>
-                            ${state.taskTemplates.length > 0 ? `<select onchange="if(this.value)applyTaskTemplate(this.value);" class="theme-input border rounded-xl px-3 py-1.5 text-xs font-bold"><option value="">⚡ قالب جاهز...</option>${state.taskTemplates.map(tpl => `<option value="${tpl.id}">${escapeHtml(tpl.title)}</option>`).join('')}</select>` : ''}
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <div class="lg:col-span-5 theme-card rounded-3xl border p-5 space-y-4 h-fit">
+                        <div class="flex items-center justify-between gap-2">
+                            <h2 class="font-extrabold text-sm sm:text-base flex items-center gap-2"><i data-lucide="plus-circle" class="w-4 h-4 text-indigo-500"></i> إسناد مهمة جديدة</h2>
+                            ${state.taskTemplates.length > 0 ? `<select onchange="if(this.value)applyTaskTemplate(this.value)" class="theme-input border rounded-xl px-2 py-1 text-[11px] font-bold"><option value="">قالب...</option>${state.taskTemplates.map(tpl => `<option value="${tpl.id}">${escapeHtml(tpl.title)}</option>`).join('')}</select>` : ''}
                         </div>
-                        <form onsubmit="createNewTask(event)" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div class="space-y-3">
-                                <select id="task-user-select" required class="theme-input w-full border rounded-xl px-3.5 py-2.5 text-xs font-bold">
-                                    <option value="">-- اختر الموظف * --</option>
-                                    ${state.users.map(u => `<option value="${u.id}">${escapeHtml(u.name)} (${escapeHtml(u.roleTitle || 'موظف')})</option>`).join('')}
+                        <form onsubmit="createNewTask(event)" class="space-y-3.5">
+                            <div>
+                                <label class="block text-xs font-extrabold mb-1">الموظف المسؤول *</label>
+                                <select id="task-user-select" required class="theme-input w-full border rounded-2xl px-3.5 py-2.5 text-xs font-bold">
+                                    ${state.users.map(u => `<option value="${u.id}">${escapeHtml(u.name)} (${escapeHtml(u.department || '')})</option>`).join('')}
                                 </select>
-                                <input type="text" id="task-title-input" required placeholder="عنوان المهمة *" class="theme-input w-full border rounded-xl px-3.5 py-2.5 text-xs font-bold">
-                                <div>
-                                    <textarea id="task-desc-input" rows="2" placeholder="تفاصيل المهمة..." class="theme-input w-full border rounded-xl px-3.5 py-2 text-xs"></textarea>
-                                    <button type="button" onclick="startVoiceDictation('task-desc-input')" class="mt-1 px-2.5 py-1 rounded-xl bg-slate-500/15 text-[11px] font-bold inline-flex items-center gap-1"><i data-lucide="mic" class="w-3 h-3"></i> إملاء صوتي</button>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-extrabold mb-1">عنوان المهمة *</label>
+                                <div class="flex gap-1.5">
+                                    <input type="text" id="task-title-input" required placeholder="مثال: مراجعة فواتير التوريد..." class="theme-input flex-1 border rounded-2xl px-3.5 py-2.5 text-xs font-bold">
+                                    <button type="button" onclick="startVoiceDictation('task-title-input')" class="touch-target px-3 rounded-2xl bg-slate-500/15"><i data-lucide="mic" class="w-4 h-4"></i></button>
                                 </div>
-                                <div class="grid grid-cols-2 gap-2.5">
-                                    <select id="task-priority-select" class="theme-input border rounded-xl px-2.5 py-2 text-xs font-bold">
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-extrabold mb-1">الأولوية (المدير فقط)</label>
+                                    <select id="task-priority-select" class="theme-input w-full border rounded-2xl px-3 py-2.5 text-xs font-bold">
                                         <option value="urgent">🔴 عاجلة جداً</option>
                                         <option value="important" selected>🟠 مهمة</option>
                                         <option value="normal">🔵 عادية</option>
                                         <option value="low">⚪ منخفضة</option>
                                     </select>
-                                    <input type="text" id="task-dept-input" value="${escapeHtml(state.newTaskCategoryTag)}" class="theme-input border rounded-xl px-2.5 py-2 text-xs font-bold">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-extrabold mb-1">الموعد النهائي *</label>
+                                    <input type="datetime-local" id="task-due-input" required value="${toLocalDateTimeInputValue(new Date(Date.now() + DAY_MS))}" class="theme-input w-full border rounded-2xl px-3 py-2 text-xs font-bold">
                                 </div>
                             </div>
-                            <div class="space-y-3">
-                                <div class="grid grid-cols-3 gap-2">
-                                    <input type="datetime-local" id="task-due-input" value="${toLocalDateTimeInputValue(new Date(Date.now() + DAY_MS))}" class="col-span-2 theme-input border rounded-xl px-2.5 py-2 text-xs font-bold">
-                                    <input type="number" id="task-est-hours" min="0.5" step="0.5" value="2" class="theme-input border rounded-xl px-2.5 py-2 text-xs font-bold text-center">
-                                </div>
-                                <div class="grid grid-cols-2 gap-2.5">
-                                    <select id="task-recurring-select" class="theme-input border rounded-xl px-2.5 py-2 text-xs font-bold">
-                                        <option value="none">مرة واحدة</option><option value="daily">يومي</option><option value="weekly">أسبوعي</option><option value="monthly">شهري</option>
-                                    </select>
-                                    <select id="task-dependency-select" class="theme-input border rounded-xl px-2.5 py-2 text-xs font-bold">
-                                        <option value="">-- بدون اعتمادية --</option>
-                                        ${state.tasks.filter(t => t.status === 'open').map(t => `<option value="${t.id}">${escapeHtml(t.title)}</option>`).join('')}
-                                    </select>
-                                </div>
-                                <textarea id="task-subtasks-input" rows="2" placeholder="خطوات فرعية (كل خطوة بسطر)" class="theme-input w-full border rounded-xl px-3 py-2 text-xs"></textarea>
-                                <div class="flex items-center justify-between gap-2">
-                                    <label class="touch-target px-3 py-2 rounded-xl bg-slate-500/15 text-xs font-bold cursor-pointer flex items-center gap-1.5"><i data-lucide="paperclip" class="w-4 h-4"></i><span>إرفاق</span><input type="file" multiple onchange="processFilesInput(this.files).then(a => { state.newTaskDraftAttachments.push(...a); showToast('تم الإرفاق', '', 'info'); })" class="hidden"></label>
-                                    <button type="submit" class="touch-target btn-press px-6 py-2.5 rounded-2xl theme-accent-btn text-xs font-black">إسناد المهمة</button>
-                                </div>
+                            <div class="grid grid-cols-3 gap-2.5">
+                                <div><label class="block text-xs font-extrabold mb-1">القسم</label><input type="text" id="task-dept-input" value="إدخال البيانات" class="theme-input w-full border rounded-xl px-3 py-2 text-xs font-bold"></div>
+                                <div><label class="block text-xs font-extrabold mb-1">تقدير (س)</label><input type="number" id="task-est-hours" min="0.5" step="0.5" value="2" class="theme-input w-full border rounded-xl px-3 py-2 text-xs font-bold"></div>
+                                <div><label class="block text-xs font-extrabold mb-1">تكرار</label><select id="task-recurring-select" class="theme-input w-full border rounded-xl px-2 py-2 text-xs font-bold"><option value="none">مرة واحدة</option><option value="daily">يومي</option><option value="weekly">أسبوعي</option><option value="monthly">شهري</option></select></div>
                             </div>
+                            <div>
+                                <label class="block text-xs font-extrabold mb-1">اعتمادية على مهمة سابقة</label>
+                                <select id="task-dependency-select" class="theme-input w-full border rounded-xl px-3 py-2 text-xs font-bold">
+                                    <option value="">-- بدون اعتمادية --</option>
+                                    ${openTasksForDep.map(dt => `<option value="${dt.id}">${escapeHtml(dt.title)} (${escapeHtml(dt.assignedToName)})</option>`).join('')}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-extrabold mb-1">قائمة تحقق فرعية (سطر لكل خطوة)</label>
+                                <textarea id="task-subtasks-input" rows="2" placeholder="خطوة 1&#10;خطوة 2" class="theme-input w-full border rounded-xl px-3.5 py-2 text-xs"></textarea>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-extrabold mb-1">التفاصيل والتعليمات *</label>
+                                <textarea id="task-desc-input" rows="3" required placeholder="اكتب تفاصيل المهمة..." class="theme-input w-full border rounded-xl px-3.5 py-2 text-xs"></textarea>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-extrabold mb-1">مرفقات (اختياري)</label>
+                                <input type="file" multiple onchange="processFilesInput(this.files).then(a => state.newTaskDraftAttachments.push(...a))" class="theme-input w-full text-xs border rounded-xl p-2">
+                            </div>
+                            <button type="submit" class="touch-target btn-press w-full py-3 rounded-2xl theme-accent-btn text-xs font-black">إرسال وإسناد المهمة</button>
                         </form>
                     </div>
 
-                    <div class="theme-card rounded-3xl border p-4 flex flex-wrap items-center justify-between gap-3">
-                        <div class="flex items-center gap-2 flex-wrap flex-1">
-                            <input type="text" value="${escapeHtml(state.taskSearchQuery)}" oninput="state.taskSearchQuery=this.value; renderPartialAdminTasks();"
-                                placeholder="بحث فوري بدون فقدان التركيز..." class="theme-input border rounded-xl px-3 py-2 text-xs font-bold w-48 sm:w-60">
-                            <select onchange="state.taskStatusFilter=this.value; renderPartialAdminTasks();" class="theme-input border rounded-xl px-3 py-2 text-xs font-bold">
-                                <option value="all">كل الحالات</option><option value="open">الجارية</option><option value="closed">بانتظار الاعتماد</option><option value="approved_archived">المؤرشفة</option>
-                            </select>
-                            <select onchange="state.taskPriorityFilter=this.value; renderPartialAdminTasks();" class="theme-input border rounded-xl px-3 py-2 text-xs font-bold">
-                                <option value="all">كل الأولويات</option><option value="urgent">عاجلة</option><option value="important">مهمة</option><option value="normal">عادية</option>
-                            </select>
-                        </div>
-                        <div class="flex items-center rounded-xl bg-slate-500/10 p-1 gap-1">
-                            ${[{ id: 'cards', label: 'بطاقات', icon: 'layout-grid' }, { id: 'kanban', label: 'كانبان', icon: 'columns-3' }, { id: 'calendar', label: 'تقويم', icon: 'calendar' }].map(v => `
-                                <button type="button" onclick="state.adminTasksViewMode='${v.id}'; render(true);" class="px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1 ${state.adminTasksViewMode === v.id ? 'theme-accent-btn' : 'opacity-75'}"><i data-lucide="${v.icon}" class="w-3.5 h-3.5"></i><span>${v.label}</span></button>
-                            `).join('')}
-                        </div>
-                    </div>
-
-                    <div id="admin-task-list-container">
-                        ${state.adminTasksViewMode === 'kanban' ? renderKanbanBoardHtml(filteredTasks, true) : state.adminTasksViewMode === 'calendar' ? renderCalendarViewHtml(filteredTasks) : `
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                ${filteredTasks.length === 0 ? `<div class="md:col-span-2 theme-card rounded-3xl border p-12 text-center text-xs opacity-65">لا توجد مهام.</div>` : filteredTasks.map(t => renderAdminTaskCardHtml(t)).join('')}
+                    <div class="lg:col-span-7 space-y-4">
+                        <div class="theme-card rounded-3xl border p-4 space-y-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-1.5">
+                                    <button type="button" onclick="state.adminTasksViewMode='cards'; render(true);" class="px-3 py-1.5 rounded-xl text-xs font-extrabold ${state.adminTasksViewMode==='cards'?'theme-accent-btn':'bg-slate-500/10'}">بطاقات</button>
+                                    <button type="button" onclick="state.adminTasksViewMode='kanban'; render(true);" class="px-3 py-1.5 rounded-xl text-xs font-extrabold ${state.adminTasksViewMode==='kanban'?'theme-accent-btn':'bg-slate-500/10'}">كانبان</button>
+                                    <button type="button" onclick="state.adminTasksViewMode='calendar'; render(true);" class="px-3 py-1.5 rounded-xl text-xs font-extrabold ${state.adminTasksViewMode==='calendar'?'theme-accent-btn':'bg-slate-500/10'}">تقويم</button>
+                                </div>
+                                <span class="text-xs font-extrabold opacity-75">النتائج: ${filtered.length}</span>
                             </div>
-                        `}
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <input type="text" value="${escapeHtml(state.taskSearchQuery)}" oninput="state.taskSearchQuery=this.value; renderPartialAdminTasks();" placeholder="بحث..." class="theme-input border rounded-xl px-3 py-2 text-xs font-bold">
+                                <select onchange="state.taskStatusFilter=this.value; renderPartialAdminTasks();" class="theme-input border rounded-xl px-3 py-2 text-xs font-bold">
+                                    <option value="all" ${state.taskStatusFilter==='all'?'selected':''}>كل الحالات</option>
+                                    <option value="open" ${state.taskStatusFilter==='open'?'selected':''}>جارية</option>
+                                    <option value="closed" ${state.taskStatusFilter==='closed'?'selected':''}>مقفلة / بانتظار الاعتماد</option>
+                                    <option value="approved_archived" ${state.taskStatusFilter==='approved_archived'?'selected':''}>معتمدة ومؤرشفة</option>
+                                </select>
+                                <select onchange="state.taskPriorityFilter=this.value; renderPartialAdminTasks();" class="theme-input border rounded-xl px-3 py-2 text-xs font-bold">
+                                    <option value="all" ${state.taskPriorityFilter==='all'?'selected':''}>كل الأولويات</option>
+                                    <option value="urgent" ${state.taskPriorityFilter==='urgent'?'selected':''}>🔴 عاجلة جداً</option>
+                                    <option value="important" ${state.taskPriorityFilter==='important'?'selected':''}>🟠 مهمة</option>
+                                    <option value="normal" ${state.taskPriorityFilter==='normal'?'selected':''}>🔵 عادية</option>
+                                    <option value="low" ${state.taskPriorityFilter==='low'?'selected':''}>⚪ منخفضة</option>
+                                </select>
+                            </div>
+                            ${state.selectedTaskIds.length > 0 ? `
+                                <div class="p-2.5 rounded-2xl bg-indigo-500/15 flex items-center justify-between gap-2 text-xs">
+                                    <span class="font-extrabold">محدد: ${state.selectedTaskIds.length}</span>
+                                    <div class="flex gap-1.5">
+                                        <button type="button" onclick="executeBulkTaskAction('priority_urgent')" class="px-2.5 py-1 rounded-xl bg-rose-600 text-white font-extrabold">جعله عاجلاً</button>
+                                        <button type="button" onclick="executeBulkTaskAction('archive')" class="px-2.5 py-1 rounded-xl bg-emerald-600 text-white font-extrabold">اعتماد وأرشفة</button>
+                                    </div>
+                                </div>
+                            ` : ''}
+                        </div>
+                        <div id="admin-task-list-container">
+                            ${state.adminTasksViewMode === 'kanban' ? renderKanbanBoardHtml(filtered, true) : state.adminTasksViewMode === 'calendar' ? renderCalendarViewHtml(filtered) : `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">${filtered.length === 0 ? `<div class="md:col-span-2 theme-card rounded-3xl border p-12 text-center text-xs opacity-65">لا توجد مهام.</div>` : filtered.map(t => renderAdminTaskCardHtml(t)).join('')}</div>`}
+                        </div>
                     </div>
                 </div>
             `;
@@ -3912,185 +3927,183 @@ zahwan-task-center
             const pMeta = PRIORITY_META[t.priority || 'normal'] || PRIORITY_META.normal;
             const sla = getTaskSlaInfo(t);
             const docSt = getDocumentTaskStatusBadge(t);
-            const syncBadge = t.cloudSynced ? `<span class="text-[10px] font-bold text-emerald-500">${t('deliveredCloud')}</span>` : `<span class="text-[10px] font-bold text-amber-500">${t('pendingRetry')}</span>`;
+            const workedSec = getTaskTotalWorkedSeconds(t);
+            const isChecked = state.selectedTaskIds.includes(t.id);
+            const subs = Array.isArray(t.subtasks) ? t.subtasks : [];
+            const doneSubs = subs.filter(s => s.done).length;
+
             return `
-                <div class="note-card theme-card rounded-3xl border p-5 space-y-3 ${t.isWorkingNow ? 'working-now-glow' : ''}">
+                <div class="note-card theme-card rounded-3xl border p-4 sm:p-5 space-y-3 ${t.isWorkingNow ? 'working-now-glow' : ''}">
                     <div class="flex items-start justify-between gap-2">
-                        <div class="min-w-0">
-                            <div class="flex items-center gap-1.5 flex-wrap">
-                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black ${pMeta.badge}">${pMeta.label}</span>
-                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${docSt.cls}">${docSt.label}</span>
-                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${sla.badge}">${sla.label}</span>
+                        <div class="flex items-start gap-2 min-w-0">
+                            <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleBulkTaskSelection('${t.id}')" class="mt-1 w-4 h-4 rounded">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black ${pMeta.badge}">${pMeta.label}</span>
+                                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${docSt.cls}">${docSt.label}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${sla.badge}">${sla.label}</span>
+                                </div>
+                                <h3 class="font-extrabold text-sm mt-1.5 truncate">${escapeHtml(t.title)}</h3>
                             </div>
-                            <h3 class="font-extrabold text-sm mt-1.5">${escapeHtml(t.title)}</h3>
-                            <p class="text-[11px] opacity-75 mt-1">${escapeHtml(t.assignedToName)} • ${formatDateTime(t.dueDate)} • ${syncBadge}</p>
                         </div>
-                        <span class="live-timer-display font-mono text-xs font-black px-2.5 py-1 rounded-xl bg-slate-500/10 shrink-0" data-task-id="${t.id}">${formatDurationSeconds(getTaskTotalWorkedSeconds(t))}</span>
+                        <button type="button" onclick="togglePinTask('${t.id}')" class="p-1.5 rounded-xl hover:bg-slate-500/15 ${t.isPinned ? 'text-amber-500' : 'opacity-45'}"><i data-lucide="pin" class="w-4 h-4"></i></button>
                     </div>
-                    <div class="flex items-center justify-between gap-1.5 flex-wrap pt-2 border-t border-slate-400/20">
-                        <div class="flex items-center gap-1.5">
-                            <button type="button" onclick="openTaskDetailsAndChatModal('${t.id}')" class="px-3 py-1.5 rounded-xl theme-accent-soft text-xs font-extrabold">المحادثة</button>
-                            <button type="button" onclick="openEditTaskModal('${t.id}')" class="px-3 py-1.5 rounded-xl bg-slate-500/15 text-xs font-bold">تعديل</button>
-                        </div>
-                        <div class="flex items-center gap-1.5">
-                            ${t.status !== 'approved_archived' ? `<button type="button" onclick="approveAndArchiveTask('${t.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">اعتماد</button>` : `<button type="button" onclick="reopenTaskByAdmin('${t.id}')" class="px-3 py-1.5 rounded-xl bg-amber-500 text-white text-xs font-extrabold">إعادة فتح</button>`}
-                            <button type="button" onclick="deleteTaskWithUndo('${t.id}')" class="p-2 rounded-xl opacity-65 hover:text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
-                        </div>
+                    <p class="text-xs opacity-85 line-clamp-2">${escapeHtml(t.description || '-')}</p>
+                    ${subs.length > 0 ? `<div class="text-[11px] font-bold opacity-80">✓ ${doneSubs} / ${subs.length}</div>` : ''}
+                    <div class="flex items-center justify-between text-[11px] opacity-80 pt-1 border-t border-slate-400/15">
+                        <span>👤 <strong>${escapeHtml(t.assignedToName)}</strong></span>
+                        <span class="live-timer-display font-mono font-bold" data-task-id="${t.id}">${formatDurationSeconds(workedSec)}</span>
+                    </div>
+                    <div class="flex items-center justify-between text-[10px]">
+                        <span class="opacity-70">${formatDateTime(t.dueDate)}</span>
+                        <span class="${t.cloudSynced ? 'text-emerald-600 font-extrabold' : 'text-amber-500 font-bold'}">${t.cloudSynced ? t('deliveredCloud') : t('pendingRetry')}</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-wrap pt-2 border-t border-slate-400/15">
+                        <button type="button" onclick="openTaskDetailsAndChatModal('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-slate-500/15 text-[11px] font-extrabold">التفاصيل (${(t.activities||[]).length})</button>
+                        <button type="button" onclick="openEditTaskModal('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-indigo-500/15 text-indigo-500 text-[11px] font-extrabold">تعديل</button>
+                        <button type="button" onclick="saveTaskAsTemplate('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-slate-500/15 text-[11px] font-bold">قالب</button>
+                        ${t.status === 'closed' ? `<button type="button" onclick="approveAndArchiveTask('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-extrabold">اعتماد وأرشفة</button>` : ''}
+                        ${t.status !== 'open' ? `<button type="button" onclick="reopenTaskByAdmin('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-amber-500 text-white text-[11px] font-extrabold">إعادة فتح</button>` : ''}
+                        <button type="button" onclick="deleteTaskWithUndo('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-rose-500/15 text-rose-600 text-[11px] font-extrabold">حذف</button>
                     </div>
                 </div>
             `;
         }
 
-        function renderKanbanBoardHtml(tasksArr) {
+        function renderKanbanBoardHtml(tasksList, isAdmin) {
             const cols = [
-                { id: 'open', title: 'جارية', items: tasksArr.filter(t => t.status === 'open') },
-                { id: 'closed', title: 'بانتظار الاعتماد', items: tasksArr.filter(t => t.status === 'closed') },
-                { id: 'approved_archived', title: 'معتمدة ومؤرشفة', items: tasksArr.filter(t => t.status === 'approved_archived') }
+                { id: 'open', title: 'جارية (Open)', items: tasksList.filter(t => t.status === 'open') },
+                { id: 'closed', title: 'بانتظار الاعتماد / معلقة', items: tasksList.filter(t => t.status === 'closed') },
+                { id: 'approved_archived', title: 'معتمدة ومؤرشفة', items: tasksList.filter(t => t.status === 'approved_archived') }
             ];
-            return `<div class="grid grid-cols-1 md:grid-cols-3 gap-4">${cols.map(col => `
-                <div class="kanban-col theme-card rounded-3xl border p-4 space-y-3 min-h-[260px]" ondragover="event.preventDefault();this.classList.add('drag-over');" ondragleave="this.classList.remove('drag-over');" ondrop="this.classList.remove('drag-over');handleKanbanDrop(event,'${col.id}');">
-                    <div class="flex justify-between pb-2 border-b border-slate-400/20"><h4 class="font-extrabold text-xs">${col.title}</h4><span class="px-2 py-0.5 rounded-full text-[11px] font-black bg-slate-500/15">${col.items.length}</span></div>
-                    <div class="space-y-2">${col.items.map(t => `<div draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${t.id}')" onclick="openTaskDetailsAndChatModal('${t.id}')" class="p-3 rounded-2xl bg-slate-500/10 hover:bg-indigo-500/15 cursor-pointer space-y-1"><span class="px-2 py-0.5 rounded-full text-[10px] font-black ${PRIORITY_META[t.priority || 'normal'].badge}">${PRIORITY_META[t.priority || 'normal'].label}</span><p class="text-xs font-extrabold">${escapeHtml(t.title)}</p></div>`).join('')}</div>
-                </div>`).join('')}</div>`;
-        }
-
-        function renderCalendarViewHtml(tasksArr) {
-            const now = new Date();
-            const targetDate = new Date(now.getFullYear(), now.getMonth() + (state.calendarMonthOffset || 0), 1);
-            const year = targetDate.getFullYear(); const month = targetDate.getMonth();
-            const firstDayIndex = targetDate.getDay(); const daysInMonth = new Date(year, month + 1, 0).getDate();
-            const tasksByDay = {};
-            tasksArr.forEach(t => { const d = new Date(t.dueDate); if (!isNaN(d.getTime()) && d.getFullYear() === year && d.getMonth() === month) { if (!tasksByDay[d.getDate()]) tasksByDay[d.getDate()] = []; tasksByDay[d.getDate()].push(t); } });
-            const cells = []; for (let i = 0; i < firstDayIndex; i++) cells.push(null); for (let d = 1; d <= daysInMonth; d++) cells.push(d);
             return `
-                <div class="theme-card rounded-3xl border p-5 space-y-4">
-                    <div class="flex items-center justify-between"><h3 class="font-extrabold text-sm">${targetDate.toLocaleDateString('ar-SA', { month: 'long', year: 'numeric' })}</h3><div class="flex gap-1.5"><button type="button" onclick="state.calendarMonthOffset--;render(true);" class="px-3 py-1 rounded-xl bg-slate-500/15 text-xs font-bold">السابق</button><button type="button" onclick="state.calendarMonthOffset++;render(true);" class="px-3 py-1 rounded-xl bg-slate-500/15 text-xs font-bold">التالي</button></div></div>
-                    <div class="grid grid-cols-7 gap-1.5">${cells.map(day => !day ? `<div class="min-h-[70px] rounded-2xl bg-slate-500/5"></div>` : `<div class="min-h-[76px] p-1.5 rounded-2xl border border-slate-400/20 flex flex-col gap-1"><span class="text-[11px] font-black">${day}</span>${(tasksByDay[day] || []).map(t => `<button type="button" onclick="openTaskDetailsAndChatModal('${t.id}')" class="text-right px-1.5 py-0.5 rounded-lg text-[10px] font-bold truncate ${PRIORITY_META[t.priority || 'normal'].badge}">${escapeHtml(t.title)}</button>`).join('')}</div>`).join('')}</div>
-                </div>`;
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    ${cols.map(c => `
+                        <div class="kanban-col theme-card rounded-3xl border p-3.5 space-y-3 min-h-[260px]" ondragover="event.preventDefault(); this.classList.add('drag-over');" ondragleave="this.classList.remove('drag-over');" ondrop="this.classList.remove('drag-over'); handleKanbanDrop(event, '${c.id}');">
+                            <div class="flex items-center justify-between px-1"><h3 class="font-extrabold text-xs">${c.title}</h3><span class="px-2 py-0.5 rounded-full bg-slate-500/15 text-[10px] font-mono">${c.items.length}</span></div>
+                            <div class="space-y-2.5">
+                                ${c.items.map(t => `
+                                    <div draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '${t.id}');" onclick="openTaskDetailsAndChatModal('${t.id}')" class="p-3 rounded-2xl border border-current/15 bg-slate-500/5 hover:bg-slate-500/10 cursor-pointer space-y-1.5">
+                                        <div class="flex items-center justify-between gap-1"><span class="px-2 py-0.5 rounded-full text-[9px] font-black ${(PRIORITY_META[t.priority||'normal']).badge}">${(PRIORITY_META[t.priority||'normal']).label}</span><span class="text-[10px] opacity-65">${escapeHtml(t.assignedToName)}</span></div>
+                                        <p class="font-extrabold text-xs">${escapeHtml(t.title)}</p>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
         }
 
-        function renderAdminWeeklyEvaluationsTab() {
-            if (state.users.length === 0) return `<div class="theme-card rounded-3xl border p-12 text-center text-xs">أضف موظفين أولاً.</div>`;
-            if (!state.evalSelectedUserId || !state.users.some(u => u.id === state.evalSelectedUserId)) initEvaluationFormForUser(state.users[0].id);
+        function renderCalendarViewHtml(tasksList) {
+            const baseDate = new Date();
+            baseDate.setMonth(baseDate.getMonth() + Number(state.calendarMonthOffset || 0));
+            const year = baseDate.getFullYear();
+            const month = baseDate.getMonth();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            const monthLabel = baseDate.toLocaleDateString(state.lang === 'en' ? 'en-US' : 'ar-SA', { year: 'numeric', month: 'long' });
+
+            const cells = [];
+            for (let d = 1; d <= daysInMonth; d++) {
+                const dayStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                const dayTasks = tasksList.filter(t => (t.dueDate || '').slice(0, 10) === dayStr);
+                cells.push(`
+                    <div class="p-2 rounded-2xl border border-current/15 bg-slate-500/5 min-h-[82px] space-y-1">
+                        <div class="text-[11px] font-black opacity-75">${d}</div>
+                        ${dayTasks.slice(0, 3).map(t => `<div onclick="openTaskDetailsAndChatModal('${t.id}')" class="px-1.5 py-0.5 rounded-lg text-[10px] font-bold truncate cursor-pointer ${(PRIORITY_META[t.priority||'normal']).badge}">${escapeHtml(t.title)}</div>`).join('')}
+                        ${dayTasks.length > 3 ? `<div class="text-[9px] opacity-60">+${dayTasks.length - 3}</div>` : ''}
+                    </div>
+                `);
+            }
+
+            return `
+                <div class="theme-card rounded-3xl border p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-extrabold text-sm">${escapeHtml(monthLabel)}</h3>
+                        <div class="flex gap-1.5">
+                            <button type="button" onclick="state.calendarMonthOffset--; render(true);" class="px-3 py-1 rounded-xl bg-slate-500/15 text-xs font-extrabold">السابق</button>
+                            <button type="button" onclick="state.calendarMonthOffset=0; render(true);" class="px-3 py-1 rounded-xl bg-slate-500/15 text-xs font-extrabold">اليوم</button>
+                            <button type="button" onclick="state.calendarMonthOffset++; render(true);" class="px-3 py-1 rounded-xl bg-slate-500/15 text-xs font-extrabold">التالي</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">${cells.join('')}</div>
+                </div>
+            `;
+        }
+
+        function renderAdminEvaluationsTab() {
+            if (!state.evalSelectedUserId && state.users[0]) initEvaluationFormForUser(state.users[0].id);
             const selectedUser = state.users.find(u => u.id === state.evalSelectedUserId) || state.users[0];
             const tplType = detectEvaluationTemplateType(selectedUser, state.evalRoleOverride);
             const tpl = WEEKLY_EVALUATION_TEMPLATES[tplType];
             const summary = calculateEvaluationTotals(tplType, state.evalScores);
-            return `
-                <div class="space-y-6">
-                    <div class="theme-card rounded-3xl border p-5 sm:p-6 space-y-5">
-                        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-400/25 pb-4">
-                            <div><h2 class="font-black text-base">التقييم الأسبوعي لأداء الموظفين</h2><p class="text-xs opacity-75">${escapeHtml(tpl.title)}</p></div>
-                            <div class="flex gap-2">
-                                <button type="button" onclick="previewAndExportEvaluationPdf()" class="touch-target px-4 py-2 rounded-2xl bg-slate-800 text-white text-xs font-extrabold">PDF</button>
-                                <button type="button" onclick="approveAndSendWeeklyEvaluation()" class="touch-target px-4 py-2 rounded-2xl theme-accent-btn text-xs font-extrabold">اعتماد وإرسال</button>
-                            </div>
-                        </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                            <select onchange="initEvaluationFormForUser(this.value,'auto');render(true);" class="theme-input border rounded-2xl px-3 py-2.5 text-xs font-bold">${state.users.map(u => `<option value="${u.id}" ${u.id === selectedUser.id ? 'selected' : ''}>${escapeHtml(u.name)}</option>`).join('')}</select>
-                            <select onchange="initEvaluationFormForUser('${selectedUser.id}',this.value);render(true);" class="theme-input border rounded-2xl px-3 py-2.5 text-xs font-bold"><option value="auto" ${state.evalRoleOverride==='auto'?'selected':''}>تلقائي (${tpl.shortName})</option><option value="data_entry" ${state.evalRoleOverride==='data_entry'?'selected':''}>مدخل بيانات (14 بند)</option><option value="inventory" ${state.evalRoleOverride==='inventory'?'selected':''}>مسؤول جرد (6 بنود)</option></select>
-                            <input type="date" id="eval-week-from" value="${escapeHtml(state.evalWeekFrom)}" onchange="state.evalWeekFrom=this.value;" class="theme-input border rounded-2xl px-3 py-2 text-xs font-bold">
-                            <input type="date" id="eval-week-to" value="${escapeHtml(state.evalWeekTo)}" onchange="state.evalWeekTo=this.value;" class="theme-input border rounded-2xl px-3 py-2 text-xs font-bold">
-                        </div>
-                        <div class="p-4 rounded-3xl theme-accent-soft flex items-center justify-between flex-wrap gap-3">
-                            <span id="eval-live-total-score" class="font-mono font-black text-sm">${summary.totalScore} / ${summary.maxScore}</span>
-                            <div class="flex items-center gap-3"><span id="eval-live-grade-badge" class="px-3 py-1 rounded-full text-xs font-black ${summary.grade.badge}">${summary.grade.label}</span><span id="eval-live-percentage" class="text-2xl font-black">${summary.percentage}%</span></div>
-                        </div>
-                        <div class="w-full h-3 rounded-full bg-slate-500/20 overflow-hidden"><div id="eval-live-progress-bar" class="h-full ${summary.grade.bar}" style="width:${summary.percentage}%"></div></div>
-                        <div class="space-y-4">
-                            ${tpl.groups.map(g => `<div class="p-4 rounded-3xl bg-slate-500/5 border space-y-2"><h3 class="font-black text-sm text-indigo-500">[${escapeHtml(g.groupName)}]</h3>${g.items.map(it => { const v = state.evalScores[it.id] !== undefined ? state.evalScores[it.id] : 10; return `<div class="p-3 rounded-2xl theme-card border flex items-center justify-between gap-3"><span class="text-xs font-extrabold flex-1">${escapeHtml(it.label)}</span><input type="range" id="eval-range-${it.id}" min="0" max="10" value="${v}" oninput="updateEvaluationItemScore('${it.id}',this.value)" class="w-28 accent-indigo-600"><input type="number" id="eval-num-${it.id}" min="0" max="10" value="${v}" oninput="updateEvaluationItemScore('${it.id}',this.value)" class="theme-input w-14 border rounded-xl px-2 py-1 text-center text-xs font-black"></div>`; }).join('')}</div>`).join('')}
-                        </div>
-                        <textarea id="eval-admin-notes" rows="2" oninput="state.evalNotes=this.value;" placeholder="ملاحظات وتوصية المدير..." class="theme-input w-full border rounded-2xl px-4 py-3 text-xs">${escapeHtml(state.evalNotes)}</textarea>
-                    </div>
-                    <div class="theme-card rounded-3xl border p-5 space-y-3">
-                        <h3 class="font-extrabold text-sm">سجل التقييمات المعتمدة (${state.weeklyEvaluations.length})</h3>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${state.weeklyEvaluations.map(ev => `<div class="p-4 rounded-2xl bg-slate-500/10 flex justify-between items-center"><div><p class="font-extrabold text-sm">${escapeHtml(ev.userName)} — ${ev.percentage}%</p><p class="text-[11px] opacity-75">${escapeHtml(ev.weekFrom)} ➔ ${escapeHtml(ev.weekTo)}</p></div><div class="flex gap-1.5"><button type="button" onclick="previewAndExportEvaluationPdf('${ev.id}')" class="px-3 py-1 rounded-xl theme-accent-btn text-xs font-bold">PDF</button><button type="button" onclick="deleteWeeklyEvaluation('${ev.id}')" class="p-1.5 text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div></div>`).join('')}</div>
-                    </div>
-                </div>
-            `;
-        }
 
-        function renderAdminRemindersTab() {
             return `
-                <div class="space-y-4">
-                    <div class="theme-card rounded-3xl border p-5"><h3 class="font-extrabold text-sm">تذاكر الدعم وتجميد SLA (${state.userReminders.length})</h3></div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        ${state.userReminders.length === 0 ? `<div class="md:col-span-2 theme-card rounded-3xl border p-12 text-center text-xs opacity-65">لا توجد تذاكر.</div>` : state.userReminders.map(r => {
-                            const stMeta = TICKET_STATUS_META[r.ticketStatus || 'new'] || TICKET_STATUS_META.new;
-                            return `
-                                <div class="theme-card rounded-3xl border p-5 space-y-3">
-                                    <div class="flex items-start justify-between gap-2">
-                                        <div><h4 class="font-extrabold text-sm">${escapeHtml(r.title)}</h4><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${stMeta.badge}">${stMeta.label}</span><p class="text-xs opacity-70 mt-1">${escapeHtml(r.userName)} • ${r.cloudSynced ? t('deliveredCloud') : t('pendingRetry')}</p></div>
-                                        <button type="button" onclick="openTicketThreadModal('${r.id}')" class="px-3 py-1.5 rounded-xl theme-accent-btn text-xs font-bold">المحادثة (${(r.thread || []).length || 1})</button>
-                                    </div>
-                                    <p class="text-xs bg-slate-500/10 p-3 rounded-xl">${escapeHtml(r.message)}</p>
-                                </div>`;
-                        }).join('')}
-                    </div>
-                </div>
-            `;
-        }
-
-        function renderAdminProposalsTab() {
-            return `
-                <div class="space-y-4">
-                    <div class="theme-card rounded-3xl border p-5"><h3 class="font-extrabold text-sm">صندوق مقترحات التطوير والتحسين (${state.improvementProposals.length})</h3></div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        ${state.improvementProposals.length === 0 ? `<div class="md:col-span-2 theme-card rounded-3xl border p-12 text-center text-xs opacity-65">لا توجد مقترحات مرفوعة بعد.</div>` : state.improvementProposals.map(p => {
-                            const st = PROPOSAL_STATUS_META[p.status || 'under_review'] || PROPOSAL_STATUS_META.under_review;
-                            return `
-                                <div class="theme-card rounded-3xl border p-5 space-y-3">
-                                    <div class="flex items-start justify-between gap-2">
-                                        <div><span class="px-2.5 py-0.5 rounded-full text-[10px] font-black ${st.badge}">${st.label}</span><h4 class="font-extrabold text-sm mt-1.5">${escapeHtml(p.title)}</h4><p class="text-[11px] opacity-75">${escapeHtml(p.userName)} • ${escapeHtml(p.category)} • أثر: ${escapeHtml(p.impact)}</p></div>
-                                    </div>
-                                    <p class="text-xs bg-slate-500/10 p-3 rounded-xl">${escapeHtml(p.description)}</p>
-                                    ${p.attachments && p.attachments.length ? `<div class="flex flex-wrap gap-1">${p.attachments.map(a => renderAttachmentBadge(a)).join('')}</div>` : ''}
-                                    <div class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-400/20">
-                                        <button type="button" onclick="updateProposalByAdmin('${p.id}','under_review')" class="px-2.5 py-1 rounded-xl bg-amber-500/20 text-amber-700 text-xs font-bold">قيد المراجعة</button>
-                                        <button type="button" onclick="updateProposalByAdmin('${p.id}','approved')" class="px-2.5 py-1 rounded-xl bg-indigo-500/20 text-indigo-600 text-xs font-bold">معتمد</button>
-                                        <button type="button" onclick="updateProposalByAdmin('${p.id}','implemented')" class="px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-xs font-bold">تم التنفيذ ✓</button>
-                                    </div>
-                                </div>`;
-                        }).join('')}
-                    </div>
-                </div>
-            `;
-        }
-
-        function renderAdminCodeEditorTab() {
-            const analysis = state.codeAnalysisResult;
-            return `
-                <div class="space-y-6">
-                    <div class="theme-card rounded-3xl border p-5 sm:p-6 space-y-4">
-                        <div class="flex items-center justify-between flex-wrap gap-3">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <div class="lg:col-span-7 theme-card rounded-3xl border p-5 space-y-4">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                                <h3 class="font-black text-base flex items-center gap-2"><i data-lucide="code-2" class="w-5 h-5 text-indigo-500"></i><span>محرر الكود الحي ومدير التحديثات (Zero Data Loss)</span></h3>
-                                <p class="text-xs opacity-75">حلل ملفات HTML، أو احقن مقاطع CSS/JS جزئية مع فحص الصياغة، وانشر التحديث للمستخدمين دون مساس بالبيانات.</p>
+                                <label class="block text-xs font-extrabold mb-1">الموظف</label>
+                                <select onchange="initEvaluationFormForUser(this.value); render(true);" class="theme-input w-full border rounded-xl px-3 py-2 text-xs font-bold">
+                                    ${state.users.map(u => `<option value="${u.id}" ${u.id === selectedUser?.id ? 'selected' : ''}>${escapeHtml(u.name)}</option>`).join('')}
+                                </select>
                             </div>
-                            <button type="button" onclick="publishAppUpdateToUsers()" class="touch-target btn-press px-4 py-2 rounded-2xl bg-emerald-600 text-white text-xs font-black flex items-center gap-1.5">🚀 نشر التحديث وإشعار المستخدمين</button>
-                        </div>
-
-                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                            <div class="p-4 rounded-2xl bg-slate-500/10 space-y-3">
-                                <h4 class="font-extrabold text-xs">1. محلل ومستورد ملف index.html الكامل</h4>
-                                <input type="file" accept=".html" onchange="analyzeUploadedHtmlFile(this)" class="theme-input w-full border rounded-xl p-2 text-xs">
-                                ${analysis ? `<div class="p-3 rounded-xl theme-card border text-xs space-y-1"><p><strong>الملف:</strong> ${escapeHtml(analysis.fileName)} (${analysis.sizeKb} KB)</p><p><strong>الدوال المرصودة:</strong> ${analysis.functionsCount} • <strong>تنسيقات CSS:</strong> ${analysis.stylesCount}</p></div>` : ''}
-                                <input type="text" id="hot-update-changelog" placeholder="ملخص التحديث ليظهر للمستخدمين..." class="theme-input w-full border rounded-xl px-3 py-2 text-xs">
-                            </div>
-
-                            <div class="p-4 rounded-2xl bg-slate-500/10 space-y-3">
-                                <h4 class="font-extrabold text-xs">2. حاقن المقاطع البرمجية الذكي (CSS / JS Patch)</h4>
-                                <textarea id="smart-snippet-input" rows="5" placeholder="الصق كود CSS أو JS هنا للتحقق من صحته وحقنه فوراً..." class="theme-input w-full border rounded-xl p-3 text-xs font-mono" dir="ltr"></textarea>
-                                <button type="button" onclick="injectSmartPartialSnippet()" class="touch-target btn-press px-4 py-2 rounded-xl theme-accent-btn text-xs font-extrabold">فحص وحقن المقطع الآن</button>
+                            <div>
+                                <label class="block text-xs font-extrabold mb-1">النموذج</label>
+                                <select onchange="initEvaluationFormForUser('${selectedUser?.id||''}', this.value); render(true);" class="theme-input w-full border rounded-xl px-3 py-2 text-xs font-bold">
+                                    <option value="auto" ${state.evalRoleOverride==='auto'?'selected':''}>تلقائي حسب المسمى</option>
+                                    <option value="data_entry" ${state.evalRoleOverride==='data_entry'?'selected':''}>مدخل بيانات (14 بند)</option>
+                                    <option value="inventory" ${state.evalRoleOverride==='inventory'?'selected':''}>مسؤول جرد (6 بنود)</option>
+                                </select>
                             </div>
                         </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <input type="date" id="eval-week-from" value="${escapeHtml(state.evalWeekFrom)}" class="theme-input border rounded-xl px-3 py-2 text-xs font-bold">
+                            <input type="date" id="eval-week-to" value="${escapeHtml(state.evalWeekTo)}" class="theme-input border rounded-xl px-3 py-2 text-xs font-bold">
+                        </div>
+                        <div class="p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/25 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-extrabold">المجموع: <strong id="eval-live-total-score">${summary.totalScore} / ${summary.maxScore}</strong></span>
+                                <span id="eval-live-grade-badge" class="px-3 py-1 rounded-full text-xs font-black ${summary.grade.badge}">${summary.grade.label}</span>
+                                <span id="eval-live-percentage" class="text-xl font-black text-indigo-500">${summary.percentage}%</span>
+                            </div>
+                            <div class="w-full h-2.5 rounded-full bg-slate-500/20 overflow-hidden"><div id="eval-live-progress-bar" class="h-full ${summary.grade.bar}" style="width:${summary.percentage}%"></div></div>
+                        </div>
+                        <div class="space-y-4 max-h-[520px] overflow-y-auto pr-1">
+                            ${tpl.groups.map(g => `
+                                <div class="space-y-2">
+                                    <p class="text-xs font-black text-indigo-500">${escapeHtml(g.groupName)}</p>
+                                    ${g.items.map(it => {
+                                        const val = state.evalScores[it.id] !== undefined ? state.evalScores[it.id] : 10;
+                                        return `
+                                            <div class="p-3 rounded-2xl bg-slate-500/5 border border-current/10 flex items-center justify-between gap-3">
+                                                <span class="text-xs font-bold flex-1">${escapeHtml(it.label)}</span>
+                                                <input type="range" id="eval-range-${it.id}" min="0" max="10" step="1" value="${val}" oninput="updateEvaluationItemScore('${it.id}', this.value)" class="w-24 accent-indigo-600">
+                                                <input type="number" id="eval-num-${it.id}" min="0" max="10" step="1" value="${val}" oninput="updateEvaluationItemScore('${it.id}', this.value)" class="theme-input w-14 border rounded-xl px-2 py-1 text-xs font-black text-center">
+                                            </div>
+                                        `;
+                                    }).join('')}
+                                </div>
+                            `).join('')}
+                        </div>
+                        <textarea id="eval-admin-notes" rows="2" oninput="state.evalNotes=this.value;" placeholder="ملاحظات وتوصيات المدير..." class="theme-input w-full border rounded-xl p-3 text-xs">${escapeHtml(state.evalNotes)}</textarea>
+                        <div class="flex gap-2 flex-wrap">
+                            <button type="button" onclick="previewAndExportEvaluationPdf()" class="touch-target px-4 py-2.5 rounded-2xl bg-slate-500/15 text-xs font-extrabold">معاينة / PDF</button>
+                            <button type="button" onclick="approveAndSendWeeklyEvaluation()" class="touch-target flex-1 py-2.5 rounded-2xl theme-accent-btn text-xs font-black">اعتماد وإرسال التقييم</button>
+                        </div>
+                    </div>
 
-                        <div class="space-y-2">
-                            <h4 class="font-extrabold text-xs">3. سجل النسخ الاحتياطية البرمجية والتراجع الفوري (Rollback)</h4>
-                            ${state.hotCodeHistory.length === 0 ? `<p class="text-xs opacity-65">لا توجد تعديلات محقونة بعد.</p>` : state.hotCodeHistory.map(bk => `
-                                <div class="p-3 rounded-2xl bg-slate-500/10 flex items-center justify-between text-xs">
-                                    <div><span class="font-mono font-bold">${escapeHtml(bk.preview)}...</span><span class="text-[10px] opacity-60 block">${formatDateTime(bk.createdAt)}</span></div>
-                                    <button type="button" onclick="rollbackHotCode('${bk.id}')" class="px-3 py-1 rounded-xl bg-amber-600 text-white text-xs font-bold">تراجع ↩️</button>
+                    <div class="lg:col-span-5 theme-card rounded-3xl border p-5 space-y-3 h-fit">
+                        <h3 class="font-extrabold text-sm">سجل التقييمات المعتمدة (${state.weeklyEvaluations.length})</h3>
+                        <div class="space-y-2.5 max-h-[640px] overflow-y-auto">
+                            ${state.weeklyEvaluations.length === 0 ? `<p class="text-xs opacity-60 text-center py-8">لا توجد تقييمات بعد</p>` : state.weeklyEvaluations.map(ev => `
+                                <div class="p-3.5 rounded-2xl border border-current/15 bg-slate-500/5 space-y-1.5">
+                                    <div class="flex items-center justify-between"><span class="font-extrabold text-xs">${escapeHtml(ev.userName)}</span><span class="text-sm font-black text-indigo-500">${ev.percentage}% (${escapeHtml(ev.gradeLabel)})</span></div>
+                                    <p class="text-[11px] opacity-75">${escapeHtml(ev.weekFrom)} ➔ ${escapeHtml(ev.weekTo)}</p>
+                                    <div class="flex gap-2 pt-1">
+                                        <button type="button" onclick="previewAndExportEvaluationPdf('${ev.id}')" class="px-2.5 py-1 rounded-xl bg-indigo-500/15 text-indigo-500 text-[11px] font-extrabold">PDF</button>
+                                        <button type="button" onclick="deleteWeeklyEvaluation('${ev.id}')" class="px-2.5 py-1 rounded-xl bg-rose-500/15 text-rose-600 text-[11px] font-extrabold">حذف</button>
+                                    </div>
                                 </div>
                             `).join('')}
                         </div>
@@ -4099,17 +4112,83 @@ zahwan-task-center
             `;
         }
 
-        function renderAdminReportsTab() {
+        function renderAdminRemindersTab() {
             return `
-                <div class="space-y-6">
-                    <div class="theme-card rounded-3xl border p-5 flex items-center justify-between flex-wrap gap-3">
-                        <h3 class="font-black text-base">التقارير والأداء (${state.tasks.length} مهمة)</h3>
-                        <button type="button" onclick="window.print()" class="touch-target px-4 py-2 rounded-2xl theme-accent-btn text-xs font-extrabold">طباعة / PDF</button>
+                <div class="theme-card rounded-3xl border p-5 space-y-4">
+                    <h2 class="font-extrabold text-sm sm:text-base">تذاكر الدعم وبلاغات المشاكل (${state.userReminders.length})</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        ${state.userReminders.length === 0 ? `<div class="md:col-span-2 p-10 text-center text-xs opacity-60">لا توجد تذاكر</div>` : state.userReminders.map(r => {
+                            const st = TICKET_STATUS_META[r.ticketStatus || 'new'] || TICKET_STATUS_META.new;
+                            return `
+                                <div class="p-4 rounded-2xl border border-current/15 bg-slate-500/5 space-y-2.5">
+                                    <div class="flex items-start justify-between gap-2"><div><h3 class="font-extrabold text-sm">${escapeHtml(r.title)}</h3><p class="text-[11px] opacity-75">${escapeHtml(r.userName)} • ${formatDateTime(r.createdAt)}</p></div><span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold ${st.badge}">${st.label}</span></div>
+                                    <p class="text-xs opacity-85">${escapeHtml(r.message)}</p>
+                                    <div class="flex gap-2 pt-1">
+                                        <button type="button" onclick="openTicketThreadModal('${r.id}')" class="px-3 py-1.5 rounded-xl theme-accent-btn text-xs font-extrabold">المحادثة والرد</button>
+                                        ${r.ticketStatus !== 'resolved' ? `<button type="button" onclick="closeSupportTicket('${r.id}')" class="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-extrabold">إغلاق</button>` : ''}
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
                     </div>
-                    <div class="theme-card rounded-3xl border p-5 overflow-x-auto">
-                        <table class="w-full text-right text-xs">
-                            <thead><tr class="border-b opacity-75"><th class="py-2 px-3">الموظف</th><th class="py-2 px-3">المهام</th><th class="py-2 px-3">المنجزة</th><th class="py-2 px-3">آخر تقييم</th></tr></thead>
-                            <tbody>${state.users.map(u => { const ut = state.tasks.filter(t => t.assignedToUserId === u.id); const ud = ut.filter(t => t.status === 'approved_archived').length; const le = state.weeklyEvaluations.find(e => e.userId === u.id); return `<tr><td class="py-2.5 px-3 font-bold">${escapeHtml(u.name)}</td><td class="py-2.5 px-3">${ut.length}</td><td class="py-2.5 px-3 text-emerald-500 font-bold">${ud}</td><td class="py-2.5 px-3">${le ? `${le.percentage}%` : '-'}</td></tr>`; }).join('')}</tbody>
+                </div>
+            `;
+        }
+
+        function renderAdminProposalsTab() {
+            return `
+                <div class="theme-card rounded-3xl border p-5 space-y-4">
+                    <h2 class="font-extrabold text-sm sm:text-base">مقترحات التطوير والتحسين من الموظفين (${state.improvementProposals.length})</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        ${state.improvementProposals.length === 0 ? `<div class="md:col-span-2 p-10 text-center text-xs opacity-60">لا توجد مقترحات بعد</div>` : state.improvementProposals.map(p => {
+                            const st = PROPOSAL_STATUS_META[p.status || 'under_review'] || PROPOSAL_STATUS_META.under_review;
+                            return `
+                                <div class="p-4 rounded-2xl border border-current/15 bg-slate-500/5 space-y-2.5">
+                                    <div class="flex items-start justify-between gap-2">
+                                        <div><h3 class="font-extrabold text-sm">${escapeHtml(p.title)}</h3><p class="text-[11px] opacity-75">💡 ${escapeHtml(p.userName)} • ${escapeHtml(p.category)} • ${formatDateTime(p.createdAt)}</p></div>
+                                        <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold ${st.badge}">${st.label}</span>
+                                    </div>
+                                    <p class="text-xs opacity-90">${escapeHtml(p.description)}</p>
+                                    ${Array.isArray(p.attachments) && p.attachments.length ? `<div class="flex flex-wrap gap-1">${p.attachments.map(a => renderAttachmentBadge(a)).join('')}</div>` : ''}
+                                    <div class="flex gap-1.5 flex-wrap pt-2 border-t border-current/10">
+                                        <button type="button" onclick="updateProposalByAdmin('${p.id}', 'approved', 'تم اعتماد المقترح لإضافته لخطة التطوير')" class="px-2.5 py-1 rounded-xl bg-indigo-600 text-white text-[11px] font-extrabold">اعتماد</button>
+                                        <button type="button" onclick="updateProposalByAdmin('${p.id}', 'implemented', 'تم تنفيذ المقترح وإطلاقه')" class="px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-[11px] font-extrabold">تم التنفيذ</button>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderAdminReportsTab() {
+            const filtered = state.tasks.filter(t => {
+                if (state.reportPriorityFilter !== 'all' && t.priority !== state.reportPriorityFilter) return false;
+                if (state.reportSlaFilter === 'overdue' && !getTaskSlaInfo(t).isOverdue) return false;
+                if (state.reportSearchQuery) {
+                    const q = state.reportSearchQuery.toLowerCase();
+                    if (!`${t.title} ${t.assignedToName} ${t.department}`.toLowerCase().includes(q)) return false;
+                }
+                return true;
+            });
+            return `
+                <div class="theme-card rounded-3xl border p-5 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="font-extrabold text-sm sm:text-base">التقارير وسجل التدقيق</h2>
+                        <button type="button" onclick="window.print()" class="touch-target px-4 py-2 rounded-2xl theme-accent-btn text-xs font-extrabold">طباعة التقرير</button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input type="text" value="${escapeHtml(state.reportSearchQuery)}" oninput="state.reportSearchQuery=this.value; render(true);" placeholder="بحث..." class="theme-input border rounded-xl px-3 py-2 text-xs font-bold">
+                        <select onchange="state.reportPriorityFilter=this.value; render(true);" class="theme-input border rounded-xl px-3 py-2 text-xs font-bold"><option value="all">كل الأولويات</option><option value="urgent">عاجلة جداً</option><option value="important">مهمة</option><option value="normal">عادية</option></select>
+                        <select onchange="state.reportSlaFilter=this.value; render(true);" class="theme-input border rounded-xl px-3 py-2 text-xs font-bold"><option value="all">الكل</option><option value="overdue">متأخرة SLA</option></select>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-xs border-collapse">
+                            <thead><tr class="bg-slate-500/15"><th class="p-2.5 text-start">المهمة</th><th class="p-2.5 text-start">الموظف</th><th class="p-2.5 text-start">الأولوية</th><th class="p-2.5 text-start">الحالة</th><th class="p-2.5 text-start">الوقت</th></tr></thead>
+                            <tbody class="divide-y divide-slate-400/20">
+                                ${filtered.map(t => `<tr><td class="p-2.5 font-bold">${escapeHtml(t.title)}</td><td class="p-2.5">${escapeHtml(t.assignedToName)}</td><td class="p-2.5">${(PRIORITY_META[t.priority||'normal']).label}</td><td class="p-2.5">${getDocumentTaskStatusBadge(t).label}</td><td class="p-2.5 font-mono">${formatDurationSeconds(getTaskTotalWorkedSeconds(t))}</td></tr>`).join('')}
+                            </tbody>
                         </table>
                     </div>
                 </div>
@@ -4118,156 +4197,246 @@ zahwan-task-center
 
         function renderAdminUsersTab() {
             return `
-                <div class="space-y-6">
-                    <div class="theme-card rounded-3xl border p-5 space-y-4">
-                        <div class="flex items-center justify-between flex-wrap gap-2">
-                            <div><h3 class="font-black text-base">إدارة الفريق والربط السريع</h3><p class="text-xs opacity-75">Workspace: <strong class="font-mono text-indigo-500">${escapeHtml(state.workspaceId)}</strong></p></div>
-                            <div class="flex gap-2">
-                                <button type="button" onclick="openQrPairingModal()" class="touch-target px-3.5 py-2 rounded-2xl theme-accent-soft text-xs font-extrabold">QR للربط</button>
-                                <button type="button" onclick="openBroadcastModal()" class="touch-target px-4 py-2 rounded-2xl bg-amber-600 text-white text-xs font-extrabold">تعميم جماعي</button>
-                            </div>
-                        </div>
-                        <form onsubmit="addNewUser(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                            <input type="text" id="new-user-name" required placeholder="الاسم *" class="theme-input border rounded-2xl px-3.5 py-2.5 text-xs font-bold">
-                            <input type="email" id="new-user-email" required placeholder="البريد *" class="theme-input border rounded-2xl px-3.5 py-2.5 text-xs font-bold">
-                            <select id="new-user-role" class="theme-input border rounded-2xl px-3.5 py-2.5 text-xs font-bold"><option value="مدخل بيانات">مدخل بيانات</option><option value="مسؤول جرد">مسؤول جرد</option><option value="عضو فريق">عضو فريق</option></select>
-                            <input type="text" id="new-user-dept" value="إدخال البيانات" class="theme-input border rounded-2xl px-3.5 py-2.5 text-xs font-bold">
-                            <button type="submit" class="touch-target rounded-2xl theme-accent-btn text-xs font-black">+ إضافة</button>
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <div class="lg:col-span-4 theme-card rounded-3xl border p-5 space-y-4 h-fit">
+                        <h2 class="font-extrabold text-sm sm:text-base">إضافة موظف جديد</h2>
+                        <form onsubmit="addNewUser(event)" class="space-y-3">
+                            <input type="text" id="new-user-name" required placeholder="الاسم الكامل *" class="theme-input w-full border rounded-xl px-3.5 py-2.5 text-xs font-bold">
+                            <input type="email" id="new-user-email" required placeholder="البريد الإلكتروني *" class="theme-input w-full border rounded-xl px-3.5 py-2.5 text-xs font-bold">
+                            <input type="text" id="new-user-role" placeholder="المسمى الوظيفي (مثال: مدخل بيانات / مسؤول جرد)" class="theme-input w-full border rounded-xl px-3.5 py-2.5 text-xs font-bold">
+                            <input type="text" id="new-user-dept" placeholder="القسم (مثال: إدخال البيانات / الجرد)" class="theme-input w-full border rounded-xl px-3.5 py-2.5 text-xs font-bold">
+                            <button type="submit" class="touch-target w-full py-2.5 rounded-2xl theme-accent-btn text-xs font-black">إضافة الموظف</button>
                         </form>
                     </div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        ${state.users.map(u => `
-                            <div class="theme-card rounded-3xl border p-5 space-y-3">
-                                <div class="flex justify-between"><div><h4 class="font-extrabold text-sm">${escapeHtml(u.name)}</h4><p class="text-xs opacity-75 font-mono">${escapeHtml(u.email)}</p></div><div class="flex gap-1"><button type="button" onclick="openEditUserModal('${u.id}')" class="p-2 rounded-xl bg-slate-500/10"><i data-lucide="settings" class="w-4 h-4"></i></button><button type="button" onclick="deleteUserWithConfirm('${u.id}')" class="p-2 rounded-xl text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div></div>
-                                <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-400/20 flex-wrap">
-                                    <div class="flex gap-1.5"><button type="button" onclick="copyUserInviteLink('${u.id}')" class="px-3 py-1.5 rounded-xl theme-accent-soft text-xs font-extrabold">نسخ الدعوة</button><button type="button" onclick="openQrPairingModal('${u.id}')" class="px-2.5 py-1.5 rounded-xl bg-slate-500/15 text-xs font-extrabold">QR</button></div>
-                                    <div class="flex gap-1.5"><button type="button" onclick="loginAsUserDemo('${u.id}')" class="px-3 py-1.5 rounded-xl bg-slate-500/15 text-xs font-extrabold">معاينة واجهته</button><button type="button" onclick="initEvaluationFormForUser('${u.id}');state.adminTab='evaluations';render(true);" class="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-600 text-xs font-extrabold">تقييم</button></div>
+                    <div class="lg:col-span-8 theme-card rounded-3xl border p-5 space-y-3">
+                        <h2 class="font-extrabold text-sm sm:text-base">أعضاء الفريق (${state.users.length})</h2>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            ${state.users.map(u => `
+                                <div class="p-4 rounded-2xl border border-current/15 bg-slate-500/5 space-y-2">
+                                    <div class="flex justify-between items-start"><div><p class="font-extrabold text-sm">${escapeHtml(u.name)}</p><p class="text-[11px] opacity-75">${escapeHtml(u.email)}</p><p class="text-[11px] text-indigo-500 font-bold">${escapeHtml(u.roleTitle||'')} • ${escapeHtml(u.department||'')}</p></div><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${u.passwordSet?'bg-emerald-500/15 text-emerald-600':'bg-amber-500/15 text-amber-600'}">${u.passwordSet?'مفعّل':'بانتظار التفعيل'}</span></div>
+                                    <div class="flex gap-1.5 flex-wrap pt-1">
+                                        <button type="button" onclick="copyUserInviteLink('${u.id}')" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-600 text-[11px] font-extrabold">رابط الدعوة</button>
+                                        <button type="button" onclick="openQrPairingModal('${u.id}')" class="px-2.5 py-1 rounded-xl bg-slate-500/15 text-[11px] font-extrabold">QR</button>
+                                        <button type="button" onclick="openEditUserModal('${u.id}')" class="px-2.5 py-1 rounded-xl bg-indigo-500/15 text-indigo-500 text-[11px] font-extrabold">تعديل</button>
+                                        <button type="button" onclick="loginAsUserDemo('${u.id}')" class="px-2.5 py-1 rounded-xl bg-slate-500/15 text-[11px] font-bold">معاينة</button>
+                                        <button type="button" onclick="deleteUserWithConfirm('${u.id}')" class="px-2.5 py-1 rounded-xl bg-rose-500/15 text-rose-600 text-[11px] font-extrabold">حذف</button>
+                                    </div>
                                 </div>
-                            </div>
-                        `).join('')}
+                            `).join('')}
+                        </div>
                     </div>
                 </div>
             `;
         }
 
-        function renderAdminSecurityAndCloudTab() {
+        function renderAdminCodeEditorTab() {
+            const ana = state.codeAnalysisResult;
             return `
-                <div class="space-y-6">
-                    <div class="theme-card rounded-3xl border p-5 space-y-4">
-                        <h3 class="font-black text-base">مركز النسخ الاحتياطي والاستعادة والمزامنة (Backup & Restore)</h3>
-                        <div class="flex flex-wrap gap-2">
-                            <button type="button" onclick="exportWorkspaceSyncBundle()" class="touch-target px-4 py-2 rounded-2xl bg-emerald-600 text-white text-xs font-extrabold">تصدير نسخة احتياطية كاملة (JSON)</button>
-                            <label class="touch-target px-4 py-2 rounded-2xl bg-slate-700 text-white text-xs font-extrabold cursor-pointer flex items-center">استعادة من ملف<input type="file" accept=".json" onchange="importWorkspaceSyncBundle(this)" class="hidden"></label>
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <div class="lg:col-span-7 theme-card rounded-3xl border p-5 space-y-4">
+                        <h2 class="font-extrabold text-sm sm:text-base flex items-center gap-2"><i data-lucide="code-2" class="w-4 h-4 text-indigo-500"></i> محرر الكود المباشر (غير المدمر) وبث التحديثات</h2>
+                        <div class="p-3.5 rounded-2xl bg-slate-500/10 space-y-2">
+                            <label class="block text-xs font-extrabold">1. تحليل ملف HTML كامل (للفحص والاستخراج دون استبدال غير آمن)</label>
+                            <input type="file" accept=".html,.htm" onchange="analyzeUploadedHtmlFile(this)" class="theme-input w-full border rounded-xl p-2 text-xs">
+                            ${ana ? `<div class="text-xs font-bold text-emerald-600 pt-1">الملف: ${escapeHtml(ana.fileName)} (${ana.sizeKb} KB) • الدوال: ${ana.functionsCount} • التنسيقات: ${ana.stylesCount}</div>` : ''}
                         </div>
-                        <div class="flex items-center gap-2 pt-2 border-t border-slate-400/20">
-                            <span class="text-xs font-bold">كود مساحة العمل:</span>
-                            <input type="text" id="admin-ws-code-input" value="${escapeHtml(state.workspaceId)}" class="theme-input border rounded-xl px-3 py-1.5 text-xs font-mono font-bold w-44">
-                            <button type="button" onclick="changeWorkspaceCode(document.getElementById('admin-ws-code-input').value)" class="px-3.5 py-1.5 rounded-xl theme-accent-btn text-xs font-extrabold">تحديث الكود</button>
+                        <div class="space-y-2">
+                            <label class="block text-xs font-extrabold">2. حقن مقطع برمجي (JS أو CSS) مع التحقق من الصياغة وحفظ نسخة تراجع</label>
+                            <textarea id="smart-snippet-input" rows="6" placeholder="الصق كود JavaScript أو CSS هنا ليتم فحصه وتطبيقه فوراً..." class="theme-input w-full border rounded-2xl p-3 text-xs font-mono"></textarea>
+                            <button type="button" onclick="injectSmartPartialSnippet()" class="touch-target px-4 py-2.5 rounded-2xl theme-accent-btn text-xs font-black">فحص وتطبيق المقطع البرمجي الآن ✓</button>
+                        </div>
+                        <div class="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/25 space-y-2">
+                            <label class="block text-xs font-extrabold">3. إشعار جميع المستخدمين بوجود تحديث جديد دون فقدان بياناتهم</label>
+                            <input type="text" id="hot-update-changelog" placeholder="وصف التحديث (مثال: إضافة وضع التركيز ومقترحات التطوير)..." class="theme-input w-full border rounded-xl px-3 py-2 text-xs font-bold">
+                            <button type="button" onclick="publishAppUpdateToUsers()" class="touch-target px-4 py-2 rounded-2xl bg-indigo-600 text-white text-xs font-extrabold">بث تنبيه التحديث لجميع المتصلين 🚀</button>
                         </div>
                     </div>
 
-                    <form onsubmit="saveCloudAndEmailSettings(event)" class="theme-card rounded-3xl border p-5 space-y-3">
-                        <h3 class="font-black text-base">اللغة الافتراضية، السحابة الدائمة (Supabase/Firebase) والبريد</h3>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <input type="text" id="set-sender-name" value="${escapeHtml(state.settings.senderName)}" placeholder="اسم المرسل" class="theme-input border rounded-xl px-3 py-2 text-xs font-bold">
-                            <input type="email" id="set-sender-email" value="${escapeHtml(state.settings.senderEmail)}" placeholder="بريد المرسل" class="theme-input border rounded-xl px-3 py-2 text-xs font-bold">
-                            <select id="set-default-lang" class="theme-input border rounded-xl px-3 py-2 text-xs font-bold">
+                    <div class="lg:col-span-5 theme-card rounded-3xl border p-5 space-y-3 h-fit">
+                        <h3 class="font-extrabold text-sm">نقاط الاستعادة والتراجع البرمجي (${state.hotCodeHistory.length})</h3>
+                        <div class="space-y-2 max-h-[420px] overflow-y-auto">
+                            ${state.hotCodeHistory.length === 0 ? `<p class="text-xs opacity-60 text-center py-6">لا توجد تعديلات سابقة</p>` : state.hotCodeHistory.map(bk => `
+                                <div class="p-3 rounded-2xl border border-current/15 bg-slate-500/5 flex items-center justify-between gap-2 text-xs">
+                                    <div class="min-w-0"><p class="font-mono font-bold truncate">${escapeHtml(bk.preview)}</p><p class="text-[10px] opacity-60">${formatDateTime(bk.createdAt)}</p></div>
+                                    <button type="button" onclick="rollbackHotCode('${bk.id}')" class="px-2.5 py-1 rounded-xl bg-amber-500 text-white text-[11px] font-extrabold shrink-0">تراجع</button>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderAdminEmailAndCloudTab() {
+            return `
+                <div class="theme-card rounded-3xl border p-5 space-y-4 max-w-3xl">
+                    <h2 class="font-extrabold text-sm sm:text-base">إعدادات الأمان، السحابة، والنسخ الاحتياطي</h2>
+                    <form onsubmit="saveCloudAndEmailSettings(event)" class="space-y-3.5">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div><label class="block text-xs font-extrabold mb-1">اسم المرسل</label><input type="text" id="set-sender-name" value="${escapeHtml(state.settings.senderName)}" class="theme-input w-full border rounded-xl px-3 py-2 text-xs font-bold"></div>
+                            <div><label class="block text-xs font-extrabold mb-1">بريد النظام</label><input type="email" id="set-sender-email" value="${escapeHtml(state.settings.senderEmail)}" class="theme-input w-full border rounded-xl px-3 py-2 text-xs font-bold"></div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-extrabold mb-1">اللغة الافتراضية للنظام</label>
+                            <select id="set-default-lang" class="theme-input w-full border rounded-xl px-3 py-2 text-xs font-bold">
                                 <option value="ar" ${state.settings.defaultLanguage==='ar'?'selected':''}>العربية (RTL)</option>
                                 <option value="en" ${state.settings.defaultLanguage==='en'?'selected':''}>English (LTR)</option>
                                 <option value="ur" ${state.settings.defaultLanguage==='ur'?'selected':''}>اردو (RTL)</option>
                                 <option value="tl" ${state.settings.defaultLanguage==='tl'?'selected':''}>Tagalog (LTR)</option>
                             </select>
                         </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <input type="url" id="set-sb-url" value="${escapeHtml(state.settings.supabaseUrl)}" placeholder="Supabase URL" class="theme-input border rounded-xl px-3 py-2 text-xs">
-                            <input type="text" id="set-sb-key" value="${escapeHtml(state.settings.supabaseAnonKey)}" placeholder="Supabase Anon Key" class="theme-input border rounded-xl px-3 py-2 text-xs">
-                            <input type="url" id="set-fb-url" value="${escapeHtml(state.settings.firebaseDbUrl)}" placeholder="Firebase DB URL" class="theme-input border rounded-xl px-3 py-2 text-xs">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div><label class="block text-xs font-extrabold mb-1">Supabase URL (اختياري)</label><input type="text" id="set-sb-url" value="${escapeHtml(state.settings.supabaseUrl)}" class="theme-input w-full border rounded-xl px-3 py-2 text-xs font-mono"></div>
+                            <div><label class="block text-xs font-extrabold mb-1">Supabase Anon Key (اختياري)</label><input type="password" id="set-sb-key" value="${escapeHtml(state.settings.supabaseAnonKey)}" class="theme-input w-full border rounded-xl px-3 py-2 text-xs font-mono"></div>
                         </div>
+                        <div><label class="block text-xs font-extrabold mb-1">Firebase Realtime DB URL (اختياري)</label><input type="text" id="set-fb-url" value="${escapeHtml(state.settings.firebaseDbUrl)}" class="theme-input w-full border rounded-xl px-3 py-2 text-xs font-mono"></div>
                         <button type="submit" class="touch-target px-5 py-2.5 rounded-2xl theme-accent-btn text-xs font-black">حفظ الإعدادات</button>
                     </form>
+                    <div class="pt-4 border-t border-current/15 flex flex-wrap gap-2">
+                        <button type="button" onclick="exportWorkspaceSyncBundle()" class="touch-target px-4 py-2 rounded-2xl bg-emerald-600 text-white text-xs font-extrabold">تصدير نسخة احتياطية (JSON)</button>
+                        <label class="touch-target px-4 py-2 rounded-2xl bg-indigo-500/15 text-indigo-500 text-xs font-extrabold cursor-pointer flex items-center">استعادة نسخة احتياطية<input type="file" accept=".json" onchange="importWorkspaceSyncBundle(this)" class="hidden"></label>
+                    </div>
                 </div>
             `;
         }
 
-        function renderUserWorkspaceView() {
-            const currentUser = state.users.find(u => u.id === state.currentUserSession?.userId) || state.invitedUserPayload;
-            if (!currentUser) { state.view = 'login'; return renderLoginView(); }
+        function renderUserView() {
+            const currentUser = state.users.find(u => u.id === state.currentUserSession?.userId) || state.users[0];
+            if (!currentUser) return renderLoginView();
+
             const myTasks = state.tasks.filter(t => t.assignedToUserId === currentUser.id);
-            const activeTasks = sortTasksByAdminPriority(myTasks.filter(t => t.status === 'open'));
-            const pendingTasks = sortTasksByAdminPriority(myTasks.filter(t => t.status === 'closed' && t.closureStatus === 'not_ready'));
-            const readyTasks = sortTasksByAdminPriority(myTasks.filter(t => t.status === 'closed' && t.closureStatus !== 'not_ready'));
-            const myReminders = state.userReminders.filter(r => r.userId === currentUser.id);
-            const myEvaluations = state.weeklyEvaluations.filter(ev => ev.userId === currentUser.id);
+            const active = sortTasksByAdminPriority(myTasks.filter(t => t.status === 'open'));
+            const pending = sortTasksByAdminPriority(myTasks.filter(t => t.status === 'closed' && t.closureStatus === 'not_ready'));
+            const ready = sortTasksByAdminPriority(myTasks.filter(t => t.status === 'closed' && t.closureStatus !== 'not_ready'));
+            const myTickets = state.userReminders.filter(r => r.userId === currentUser.id);
+            const myEvals = state.weeklyEvaluations.filter(e => e.userId === currentUser.id);
             const myProposals = state.improvementProposals.filter(p => p.userId === currentUser.id);
             const myNotifs = state.userNotifications.filter(n => n.userId === currentUser.id);
-            const unreadUserNotifs = myNotifs.filter(n => !n.read);
+            const unreadCount = myNotifs.filter(n => !n.read).length;
+
+            const activeTaskForPomo = active.find(t => t.id === state.pomodoroTaskId) || active[0];
 
             return `
                 <div class="flex-1 flex flex-col">
-                    <header class="theme-header border-b sticky top-0 z-30 shadow-2xs">
+                    <header class="theme-header border-b sticky top-0 z-30">
                         <div class="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
                             <div class="flex items-center gap-2.5 min-w-0">
-                                <div class="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-extrabold shrink-0">${escapeHtml(currentUser.name.charAt(0))}</div>
-                                <div class="min-w-0"><h1 class="font-extrabold text-sm sm:text-base truncate">${escapeHtml(currentUser.name)}</h1><p class="text-[10px] opacity-75 truncate">${escapeHtml(state.workspaceId)} • <span id="header-last-sync-text" class="font-mono">${formatLastSyncLabel()}</span></p></div>
+                                <div class="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-black shrink-0">${escapeHtml((currentUser.name || 'م')[0])}</div>
+                                <div class="min-w-0">
+                                    <h1 class="font-extrabold text-sm sm:text-base truncate">${escapeHtml(currentUser.name)}</h1>
+                                    <p class="text-[10px] opacity-75 truncate">${escapeHtml(currentUser.roleTitle || '')} • <span id="header-last-sync-text" class="font-mono font-bold">${formatLastSyncLabel()}</span></p>
+                                </div>
                             </div>
                             <div class="flex items-center gap-1.5 shrink-0">
-                                <button type="button" onclick="manualSyncNow()" class="touch-target btn-press px-2.5 py-2 rounded-2xl bg-emerald-600 text-white text-xs font-extrabold flex items-center gap-1"><i id="header-sync-icon" data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">${t('syncNow')}</span></button>
-                                <button type="button" onclick="openUserProposalModal()" class="touch-target btn-press px-2.5 py-2 rounded-2xl theme-accent-btn text-xs font-extrabold flex items-center gap-1"><i data-lucide="lightbulb" class="w-4 h-4"></i><span class="hidden md:inline">${t('suggestBtn')}</span></button>
-                                <button type="button" onclick="openUserReminderModal()" class="touch-target btn-press px-2.5 py-2 rounded-2xl bg-rose-600 text-white text-xs font-extrabold flex items-center gap-1"><i data-lucide="life-buoy" class="w-4 h-4"></i><span class="hidden md:inline">${t('ticketBtn')}</span></button>
+                                <button type="button" onclick="manualSyncNow()" class="touch-target btn-press px-2.5 py-2 rounded-2xl bg-emerald-600 text-white text-xs font-extrabold flex items-center gap-1">
+                                    <i id="header-sync-icon" data-lucide="refresh-cw" class="w-3.5 h-3.5 ${state.isSyncingNow ? 'animate-spin' : ''}"></i>
+                                    <span class="hidden sm:inline">${t('syncNow')}</span>
+                                </button>
+                                <button type="button" onclick="openUserProposalModal()" class="touch-target btn-press px-2.5 py-2 rounded-2xl bg-indigo-500/15 text-indigo-500 text-xs font-extrabold flex items-center gap-1">
+                                    <i data-lucide="lightbulb" class="w-4 h-4"></i>
+                                    <span class="hidden md:inline">${t('suggestBtn')}</span>
+                                </button>
+                                <button type="button" onclick="openUserReminderModal()" class="touch-target btn-press px-2.5 py-2 rounded-2xl bg-rose-500/15 text-rose-600 text-xs font-extrabold flex items-center gap-1">
+                                    <i data-lucide="life-buoy" class="w-4 h-4"></i>
+                                    <span class="hidden sm:inline">${t('ticketBtn')}</span>
+                                </button>
                                 ${renderLanguageSelectorWidget()}
                                 ${renderThemeSelectorWidget()}
                                 <div class="relative" onclick="event.stopPropagation()">
-                                    <button type="button" onclick="state.showUserNotifDropdown=!state.showUserNotifDropdown; render(true);" class="touch-target relative p-2.5 rounded-2xl ${unreadUserNotifs.length > 0 ? 'bg-rose-500/15 text-rose-600' : 'bg-slate-500/10'}">
+                                    <button type="button" onclick="state.showUserNotifDropdown=!state.showUserNotifDropdown; state.showThemePicker=false; state.showLangPicker=false; stopTabTitleBlink(); render(true);"
+                                        class="touch-target btn-press relative p-2.5 rounded-2xl ${unreadCount > 0 ? 'bg-indigo-500/15 text-indigo-500' : 'bg-slate-500/10'}">
                                         <i data-lucide="bell" class="w-5 h-5"></i>
-                                        ${unreadUserNotifs.length > 0 ? `<span class="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-rose-600 text-white text-[11px] font-bold flex items-center justify-center">${unreadUserNotifs.length}</span>` : ''}
+                                        ${unreadCount > 0 ? `<span class="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-rose-600 text-white text-[11px] font-bold flex items-center justify-center">${unreadCount}</span>` : ''}
                                     </button>
                                     ${state.showUserNotifDropdown ? `
                                         <div class="modal-card-enter theme-card absolute ${document.documentElement.dir === 'rtl' ? 'left-0' : 'right-0'} mt-2 w-80 rounded-3xl shadow-2xl border z-40 overflow-hidden">
                                             <div class="px-4 py-3 bg-slate-900 text-white flex justify-between text-xs"><span class="font-bold">إشعاراتي (${myNotifs.length})</span><button type="button" onclick="markAllUserNotificationsRead('${currentUser.id}')" class="text-indigo-300 underline">قراءة الكل</button></div>
-                                            <div class="max-h-72 overflow-y-auto divide-y">${myNotifs.map(n => `<div onclick="openUserNotificationItem('${n.id}')" class="p-3 cursor-pointer ${!n.read ? 'theme-accent-soft' : ''}"><p class="text-xs font-extrabold">${escapeHtml(n.title)}</p><p class="text-[11px] opacity-80">${escapeHtml(n.message)}</p></div>`).join('')}</div>
+                                            <div class="max-h-80 overflow-y-auto divide-y divide-slate-300/30">
+                                                ${myNotifs.length === 0 ? `<div class="p-6 text-center text-xs opacity-60">لا توجد إشعارات</div>` : myNotifs.map(n => `
+                                                    <div onclick="openUserNotificationItem('${n.id}')" class="p-3.5 hover:bg-slate-500/10 cursor-pointer ${!n.read ? 'theme-accent-soft' : ''}">
+                                                        <p class="text-xs font-extrabold">${escapeHtml(n.title)}</p>
+                                                        <p class="text-xs opacity-80 mt-0.5">${escapeHtml(n.message)}</p>
+                                                    </div>
+                                                `).join('')}
+                                            </div>
                                         </div>
                                     ` : ''}
                                 </div>
-                                <button type="button" onclick="logoutSession()" class="touch-target px-2.5 py-2 rounded-2xl bg-slate-500/15 text-xs font-bold">${t('logout')}</button>
+                                <button type="button" onclick="logoutSession()" class="touch-target btn-press px-2.5 py-2 rounded-2xl text-xs font-extrabold hover:bg-rose-500/15 hover:text-rose-600 border border-current/15">${t('logout')}</button>
                             </div>
                         </div>
 
-                        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-2 border-t border-slate-300/30 flex items-center gap-2 overflow-x-auto no-scrollbar">
-                            <button type="button" onclick="state.userPage='active';render(true);" class="touch-target shrink-0 px-3.5 py-1.5 rounded-2xl text-xs font-extrabold whitespace-nowrap ${state.userPage==='active'?'bg-amber-500 text-white':'theme-card border'}">${t('userActive')} (${activeTasks.length})</button>
-                            <button type="button" onclick="state.userPage='pending';render(true);" class="touch-target shrink-0 px-3.5 py-1.5 rounded-2xl text-xs font-extrabold whitespace-nowrap ${state.userPage==='pending'?'bg-rose-600 text-white':'theme-card border'}">${t('userPending')} (${pendingTasks.length})</button>
-                            <button type="button" onclick="state.userPage='ready';render(true);" class="touch-target shrink-0 px-3.5 py-1.5 rounded-2xl text-xs font-extrabold whitespace-nowrap ${state.userPage==='ready'?'bg-emerald-600 text-white':'theme-card border'}">${t('userReady')} (${readyTasks.length})</button>
-                            <button type="button" onclick="state.userPage='reminders';render(true);" class="touch-target shrink-0 px-3.5 py-1.5 rounded-2xl text-xs font-extrabold whitespace-nowrap ${state.userPage==='reminders'?'theme-accent-btn':'theme-card border'}">${t('userTickets')} (${myReminders.length})</button>
-                            <button type="button" onclick="state.userPage='proposals';render(true);" class="touch-target shrink-0 px-3.5 py-1.5 rounded-2xl text-xs font-extrabold whitespace-nowrap ${state.userPage==='proposals'?'theme-accent-btn':'theme-card border'}">${t('userProposals')} (${myProposals.length})</button>
-                            <button type="button" onclick="state.userPage='evaluations';render(true);" class="touch-target shrink-0 px-3.5 py-1.5 rounded-2xl text-xs font-extrabold whitespace-nowrap ${state.userPage==='evaluations'?'theme-accent-btn':'theme-card border'}">${t('userEvals')} (${myEvaluations.length})</button>
+                        <div class="max-w-6xl mx-auto px-4 sm:px-6 flex items-center gap-2 overflow-x-auto no-scrollbar pb-2.5 pt-1">
+                            ${[
+                                { id: 'active', label: t('userActive'), count: active.length },
+                                { id: 'pending', label: t('userPending'), count: pending.length },
+                                { id: 'ready', label: t('userReady'), count: ready.length },
+                                { id: 'reminders', label: t('userTickets'), count: myTickets.length },
+                                { id: 'evaluations', label: t('userEvals'), count: myEvals.length },
+                                { id: 'proposals', label: t('userProposals'), count: myProposals.length }
+                            ].map(p => `
+                                <button type="button" onclick="state.userPage='${p.id}'; render(true);"
+                                    class="touch-target btn-press shrink-0 px-3.5 py-2 rounded-2xl text-xs font-extrabold whitespace-nowrap flex items-center gap-2 ${state.userPage===p.id ? 'theme-accent-btn' : 'opacity-80 hover:bg-slate-500/10'}">
+                                    <span>${p.label}</span>
+                                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono ${state.userPage===p.id ? 'bg-white/20 text-white' : 'bg-slate-500/15'}">${p.count}</span>
+                                </button>
+                            `).join('')}
                         </div>
                     </header>
 
-                    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
-                        ${state.pomodoroRunning ? `
-                            <div class="p-3.5 rounded-2xl bg-indigo-600 text-white flex items-center justify-between text-xs font-extrabold">
-                                <span>🍅 جلسة التركيز نشطة الآن — الوقت المتبقي: <span id="pomodoro-countdown-text" class="font-mono text-sm">${formatDurationSeconds(state.pomodoroRemainingSec).slice(3)}</span></span>
-                                <button type="button" onclick="state.pomodoroRunning=false;render(true);" class="px-3 py-1 rounded-xl bg-white/20">إيقاف</button>
+                    <main class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-5">
+                        ${activeTaskForPomo ? `
+                            <div class="theme-card rounded-2xl border px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap text-xs">
+                                <div class="flex items-center gap-2"><span>🍅 ${t('pomodoroBtn')}:</span><strong id="pomodoro-countdown-text" class="font-mono text-sm text-indigo-500">${formatDurationSeconds(state.pomodoroRemainingSec).slice(3)}</strong><span class="opacity-70 truncate max-w-[200px]">(${escapeHtml(activeTaskForPomo.title)})</span></div>
+                                <button type="button" onclick="togglePomodoroForTask('${activeTaskForPomo.id}')" class="px-3 py-1.5 rounded-xl ${state.pomodoroRunning && state.pomodoroTaskId===activeTaskForPomo.id ? 'bg-amber-500 text-white' : 'theme-accent-soft'} font-extrabold">${state.pomodoroRunning && state.pomodoroTaskId===activeTaskForPomo.id ? 'إيقاف' : 'بدء'}</button>
                             </div>
                         ` : ''}
 
-                        ${['active', 'pending', 'ready'].includes(state.userPage) ? `
-                            <div class="theme-card rounded-3xl border p-3.5 flex flex-wrap items-center gap-2.5">
-                                <input type="text" value="${escapeHtml(state.userSearchQuery)}" oninput="state.userSearchQuery=this.value; renderPartialUserTasks();"
-                                    placeholder="ابحث في مهامك بدون فقدان التركيز..." class="theme-input border rounded-xl px-3 py-2 text-xs font-bold flex-1 min-w-[180px]">
+                        ${state.userPage === 'reminders' ? `
+                            <div class="space-y-3">
+                                ${myTickets.length === 0 ? `<div class="theme-card rounded-3xl border p-12 text-center text-xs opacity-60">لا توجد تذاكر</div>` : myTickets.map(r => {
+                                    const st = TICKET_STATUS_META[r.ticketStatus || 'new'] || TICKET_STATUS_META.new;
+                                    return `<div class="theme-card rounded-3xl border p-4 flex items-center justify-between gap-3"><div><h3 class="font-extrabold text-sm">${escapeHtml(r.title)}</h3><p class="text-xs opacity-80 mt-0.5">${escapeHtml(r.message)}</p></div><div class="flex items-center gap-2"><span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold ${st.badge}">${st.label}</span><button type="button" onclick="openTicketThreadModal('${r.id}')" class="px-3 py-1.5 rounded-xl theme-accent-btn text-xs font-extrabold">المحادثة</button></div></div>`;
+                                }).join('')}
+                            </div>
+                        ` : state.userPage === 'evaluations' ? `
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                ${myEvals.length === 0 ? `<div class="md:col-span-2 theme-card rounded-3xl border p-12 text-center text-xs opacity-60">لا توجد تقييمات أسبوعية بعد</div>` : myEvals.map(ev => `
+                                    <div class="theme-card rounded-3xl border p-4 space-y-2">
+                                        <div class="flex justify-between items-center"><h3 class="font-extrabold text-sm">${escapeHtml(ev.weekFrom)} ➔ ${escapeHtml(ev.weekTo)}</h3><span class="text-lg font-black text-indigo-500">${ev.percentage}% (${escapeHtml(ev.gradeLabel)})</span></div>
+                                        <p class="text-xs opacity-80">${escapeHtml(ev.adminNotes || '-')}</p>
+                                        <button type="button" onclick="previewAndExportEvaluationPdf('${ev.id}')" class="px-3 py-1.5 rounded-xl theme-accent-btn text-xs font-extrabold">عرض / تحميل PDF</button>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        ` : state.userPage === 'proposals' ? `
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                ${myProposals.length === 0 ? `<div class="md:col-span-2 theme-card rounded-3xl border p-12 text-center text-xs opacity-60">لم ترفع مقترحات بعد — اضغط "رفع مقترح تطوير" في الأعلى</div>` : myProposals.map(p => {
+                                    const st = PROPOSAL_STATUS_META[p.status || 'under_review'] || PROPOSAL_STATUS_META.under_review;
+                                    return `<div class="theme-card rounded-3xl border p-4 space-y-2"><div class="flex justify-between items-start"><h3 class="font-extrabold text-sm">${escapeHtml(p.title)}</h3><span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${st.badge}">${st.label}</span></div><p class="text-xs opacity-85">${escapeHtml(p.description)}</p>${p.adminReply ? `<p class="text-xs text-indigo-500 font-bold">رد الإدارة: ${escapeHtml(p.adminReply)}</p>` : ''}</div>`;
+                                }).join('')}
+                            </div>
+                        ` : `
+                            <div class="theme-card rounded-3xl border p-3.5 flex flex-wrap gap-2">
+                                <input type="text" value="${escapeHtml(state.userSearchQuery)}" oninput="state.userSearchQuery=this.value; renderPartialUserTasks();" placeholder="${t('search')}..." class="theme-input flex-1 min-w-[180px] border rounded-xl px-3.5 py-2 text-xs font-bold">
                                 <select onchange="state.userPriorityFilter=this.value; renderPartialUserTasks();" class="theme-input border rounded-xl px-3 py-2 text-xs font-bold">
-                                    <option value="all">كل الأولويات</option><option value="urgent">عاجلة</option><option value="important">مهمة</option><option value="normal">عادية</option>
+                                    <option value="all" ${state.userPriorityFilter==='all'?'selected':''}>كل الأولويات</option>
+                                    <option value="urgent" ${state.userPriorityFilter==='urgent'?'selected':''}>🔴 عاجلة جداً</option>
+                                    <option value="important" ${state.userPriorityFilter==='important'?'selected':''}>🟠 مهمة</option>
+                                    <option value="normal" ${state.userPriorityFilter==='normal'?'selected':''}>🔵 عادية</option>
+                                    <option value="low" ${state.userPriorityFilter==='low'?'selected':''}>⚪ منخفضة</option>
                                 </select>
                             </div>
-                            <div id="user-task-list-container"></div>
-                        ` : state.userPage === 'proposals' ? `
-                            <div class="space-y-3">
-                                <div class="flex justify-between"><h3 class="font-extrabold text-sm">${t('userProposals')}</h3><button type="button" onclick="openUserProposalModal()" class="px-4 py-2 rounded-2xl theme-accent-btn text-xs font-extrabold">+ ${t('suggestBtn')}</button></div>
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${myProposals.map(p => `<div class="theme-card rounded-3xl border p-4 space-y-2"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-black ${(PROPOSAL_STATUS_META[p.status] || PROPOSAL_STATUS_META.under_review).badge}">${(PROPOSAL_STATUS_META[p.status] || PROPOSAL_STATUS_META.under_review).label}</span><h4 class="font-extrabold text-sm">${escapeHtml(p.title)}</h4><p class="text-xs opacity-80">${escapeHtml(p.description)}</p></div>`).join('')}</div>
+                            <div id="user-task-list-container">
+                                ${(() => {
+                                    const list = (state.userPage==='active'?active:state.userPage==='pending'?pending:ready).filter(t => {
+                                        if (state.userPriorityFilter !== 'all' && t.priority !== state.userPriorityFilter) return false;
+                                        if (state.userSearchQuery && !`${t.title} ${t.description}`.toLowerCase().includes(state.userSearchQuery.toLowerCase())) return false;
+                                        return true;
+                                    });
+                                    return `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">${list.length===0?`<div class="md:col-span-2 theme-card rounded-3xl border p-12 text-center text-xs opacity-60">لا توجد مهام في هذا القسم</div>`:list.map(t => renderUserTaskCardHtml(t)).join('')}</div>`;
+                                })()}
                             </div>
-                        ` : state.userPage === 'reminders' ? `
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${myReminders.map(r => `<div class="theme-card rounded-3xl border p-5 space-y-2"><div class="flex justify-between"><h4 class="font-extrabold text-sm">${escapeHtml(r.title)}</h4><button type="button" onclick="openTicketThreadModal('${r.id}')" class="px-3 py-1 rounded-xl theme-accent-btn text-xs font-bold">المحادثة</button></div><p class="text-xs opacity-80">${escapeHtml(r.message)}</p></div>`).join('')}</div>
-                        ` : `
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${myEvaluations.map(ev => `<div class="theme-card rounded-3xl border p-5 flex justify-between items-center"><div><span class="px-2.5 py-0.5 rounded-full text-xs font-black ${getEvaluationGradeMeta(ev.percentage).badge}">${ev.percentage}%</span><h4 class="font-extrabold text-sm mt-2">${escapeHtml(ev.weekFrom)} ➔ ${escapeHtml(ev.weekTo)}</h4></div><button type="button" onclick="previewAndExportEvaluationPdf('${ev.id}')" class="px-3.5 py-2 rounded-xl theme-accent-btn text-xs font-extrabold">PDF</button></div>`).join('')}</div>
                         `}
                     </main>
                 </div>
@@ -4278,67 +4447,78 @@ zahwan-task-center
             const pMeta = PRIORITY_META[t.priority || 'normal'] || PRIORITY_META.normal;
             const sla = getTaskSlaInfo(t);
             const docSt = getDocumentTaskStatusBadge(t);
+            const workedSec = getTaskTotalWorkedSeconds(t);
+            const subs = Array.isArray(t.subtasks) ? t.subtasks : [];
+
             return `
-                <div class="note-card theme-card rounded-3xl border p-5 space-y-3 ${t.isWorkingNow ? 'working-now-glow' : ''}">
+                <div class="note-card theme-card rounded-3xl border p-4 sm:p-5 space-y-3 ${t.isWorkingNow ? 'working-now-glow' : ''}">
                     <div class="flex items-start justify-between gap-2">
-                        <div class="min-w-0">
+                        <div>
                             <div class="flex items-center gap-1.5 flex-wrap">
                                 <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black ${pMeta.badge}">${pMeta.label}</span>
                                 <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${docSt.cls}">${docSt.label}</span>
-                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${sla.badge}">${sla.label}</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${sla.badge}">${sla.label}</span>
                             </div>
                             <h3 class="font-extrabold text-sm mt-1.5">${escapeHtml(t.title)}</h3>
-                            ${t.description ? `<p class="text-xs opacity-80 mt-1">${escapeHtml(t.description)}</p>` : ''}
                         </div>
-                        <button type="button" onclick="togglePinTask('${t.id}')" class="p-2 rounded-xl ${t.isPinned ? 'text-amber-500' : 'opacity-40'}"><i data-lucide="pin" class="w-4 h-4"></i></button>
+                        <span class="live-timer-display font-mono text-xs font-black px-2.5 py-1 rounded-xl bg-slate-500/15" data-task-id="${t.id}">${formatDurationSeconds(workedSec)}</span>
                     </div>
-                    <div class="flex items-center justify-between gap-2 flex-wrap pt-2 border-t border-slate-400/20">
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                            ${!t.acknowledgedAt && t.status === 'open' ? `<button type="button" onclick="acknowledgeTaskRead('${t.id}')" class="px-3 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-extrabold">تأكيد الاستلام</button>` : ''}
-                            ${t.status === 'open' ? `<button type="button" onclick="toggleTaskWorkingNowOrTimer('${t.id}')" class="px-3 py-1.5 rounded-xl ${t.isWorkingNow ? 'bg-amber-500 text-white' : 'bg-emerald-500/15 text-emerald-600'} text-xs font-extrabold">${t.isWorkingNow ? '⏸️ إيقاف' : '▶️ ابدأ'} (<span class="live-timer-display font-mono" data-task-id="${t.id}">${formatDurationSeconds(getTaskTotalWorkedSeconds(t))}</span>)</button>` : ''}
-                            ${t.status === 'open' ? `<button type="button" onclick="togglePomodoroForTask('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-indigo-500/15 text-indigo-500 text-xs font-extrabold">🍅</button>` : ''}
-                            <button type="button" onclick="openTaskDetailsAndChatModal('${t.id}')" class="px-3 py-1.5 rounded-xl theme-accent-soft text-xs font-extrabold">المحادثة</button>
-                        </div>
-                        ${t.status === 'open' ? `<button type="button" onclick="openUserCloseTaskModal('${t.id}')" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">إقفال</button>` : ''}
+                    <p class="text-xs opacity-85 whitespace-pre-line">${escapeHtml(t.description || '-')}</p>
+                    ${subs.length > 0 ? `<div class="space-y-1 pt-1">${subs.map(s => `<label class="flex items-center gap-2 text-xs cursor-pointer"><input type="checkbox" ${s.done?'checked':''} onchange="toggleSubtaskItem('${t.id}','${s.id}')" class="rounded"><span class="${s.done?'line-through opacity-60':''}">${escapeHtml(s.text)}</span></label>`).join('')}</div>` : ''}
+                    <div class="flex items-center justify-between text-[11px] opacity-75 pt-2 border-t border-slate-400/15">
+                        <span>الموعد: ${formatDateTime(t.dueDate)}</span>
+                        <span class="${t.cloudSynced ? 'text-emerald-600 font-extrabold' : 'text-amber-500 font-bold'}">${t.cloudSynced ? t('deliveredCloud') : t('pendingRetry')}</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-wrap pt-1">
+                        ${t.status === 'open' && !t.acknowledgedAt ? `<button type="button" onclick="acknowledgeTaskRead('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-sky-600 text-white text-[11px] font-extrabold">تأكيد الاستلام</button>` : ''}
+                        ${t.status === 'open' ? `<button type="button" onclick="toggleTaskWorkTimer('${t.id}')" class="px-3 py-1.5 rounded-xl ${t.isWorkingNow?'bg-amber-500 text-white':'bg-emerald-600 text-white'} text-[11px] font-extrabold">${t.isWorkingNow?'إيقاف المؤقت':'بدء العمل'}</button>` : ''}
+                        <button type="button" onclick="openTaskDetailsAndChatModal('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-slate-500/15 text-[11px] font-extrabold">المحادثة (${(t.activities||[]).length})</button>
+                        ${t.status === 'open' ? `<button type="button" onclick="openUserCloseTaskModal('${t.id}')" class="px-3 py-1.5 rounded-xl theme-accent-btn text-[11px] font-extrabold">إقفال المهمة</button>` : ''}
                     </div>
                 </div>
             `;
         }
-        window.toggleTaskWorkingNowOrTimer = window.toggleTaskWorkTimer;
+
+        function render(force = false) {
+            const appEl = document.getElementById('app');
+            if (!appEl) return;
+            const meta = I18N_LANG_META[state.lang] || I18N_LANG_META.ar;
+            document.documentElement.lang = meta.code;
+            document.documentElement.dir = meta.dir;
+
+            appEl.innerHTML = state.view === 'login' ? renderLoginView() : state.view === 'admin' ? renderAdminView() : renderUserView();
+            state.lastRenderedFingerprint = computeStateFingerprint();
+            applyWallpaperVisuals();
+            refreshIconsSafe();
+        }
 
         /* =====================================================================
-           SECTION 17: MAIN RENDER & BOOTSTRAP
+           SECTION 17: INITIALIZATION & BOOTSTRAP
            ===================================================================== */
-        window.render = function(force = false) {
-            const app = document.getElementById('app');
-            if (!app) return;
-            state.lastRenderedFingerprint = computeStateFingerprint();
-            if (state.view === 'admin') app.innerHTML = renderAdminView();
-            else if (state.view === 'user') {
-                app.innerHTML = renderUserWorkspaceView();
-                if (['active', 'pending', 'ready'].includes(state.userPage)) renderPartialUserTasks();
-            } else app.innerHTML = renderLoginView();
-            if (window.lucide) window.lucide.createIcons();
-        };
-
-        window.addEventListener('DOMContentLoaded', async () => {
-            setAppLanguage(state.lang, false);
-            applyTheme(state.theme, false);
+        async function initApp() {
             const savedHotCss = safeLSGet('tm_hot_css', '');
-            if (savedHotCss && document.getElementById('custom-hot-css')) document.getElementById('custom-hot-css').textContent = savedHotCss;
+            if (savedHotCss) {
+                const styleEl = document.getElementById('custom-hot-css');
+                if (styleEl) styleEl.textContent = savedHotCss;
+            }
+            const savedHotJs = safeLSGet('tm_hot_js', '');
+            if (savedHotJs) {
+                try { (new Function(savedHotJs))(); } catch (e) {}
+            }
+
             await ensureAdminPasswordHash();
             loadLocalSnapshot();
             await hydrateAttachmentsFromIDB();
-            applyWallpaperVisuals();
-            setupCrossTabListeners();
             detectInviteAndSession();
+            applyTheme(state.theme, false);
+            setupCrossTabListeners();
             startCloudRelayAndPresence();
-            await pullFromCloudRelay(false, false);
             render(true);
-            if (state.view === 'user' && state.currentUserSession) notifyUnreadOnUserLogin(state.currentUserSession.userId);
-            const unlockOnce = () => { state.audioUnlocked = true; getUnlockedAudioCtx(); document.removeEventListener('pointerdown', unlockOnce); };
-            document.addEventListener('pointerdown', unlockOnce);
-        });
+            flushOfflineQueue();
+            pullFromCloudRelay(false, false);
+        }
+
+        initApp();
     </script>
 </body>
 </html>
